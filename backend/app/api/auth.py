@@ -1,0 +1,37 @@
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.db.deps import get_db
+from app.schemas.auth import LoginRequest
+from app.schemas.common import success_response
+from app.services import auth_service
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+@router.post("/login")
+async def login(payload: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+    access_token, raw_refresh, employee = await auth_service.login(db, payload.email, payload.password)
+
+    response.set_cookie(
+        key="fuwa_refresh",
+        value=raw_refresh,
+        httponly=True,
+        samesite="strict",
+        max_age=settings.refresh_token_expire_days * 24 * 3600,
+    )
+
+    return success_response(
+        {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "expires_in": settings.access_token_expire_minutes * 60,
+            "user": {
+                "id": str(employee.id),
+                "full_name": employee.full_name,
+                "email": employee.email,
+                "role": employee.role,
+            },
+        }
+    )

@@ -1,0 +1,67 @@
+import uuid
+
+import pytest
+from sqlalchemy import text
+
+from app.core.security import hash_password
+
+
+async def _insert_employee(db_session, email="hr@company.com", password="Secret@123", role="HR"):
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, allow_remote, is_active) "
+            "VALUES (:id, 'Test HR', :email, :hash, :role, false, true)"
+        ),
+        {"id": emp_id, "email": email, "hash": hash_password(password), "role": role},
+    )
+    await db_session.commit()
+    return emp_id
+
+
+@pytest.mark.asyncio
+async def test_login_success_returns_access_token_and_sets_refresh_cookie(client, db_session):
+    await _insert_employee(db_session)
+
+    response = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert body["data"]["user"]["email"] == "hr@company.com"
+    assert body["data"]["user"]["role"] == "HR"
+    assert body["data"]["expires_in"] == 900
+    assert "fuwa_refresh" in response.cookies
+
+
+@pytest.mark.asyncio
+async def test_login_wrong_password_returns_401(client, db_session):
+    await _insert_employee(db_session)
+
+    response = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "WrongPass"})
+
+    assert response.status_code == 401
+    body = response.json()
+    assert body["success"] is False
+    assert body["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+@pytest.mark.asyncio
+async def test_login_unknown_email_returns_401(client, db_session):
+    response = await client.post("/api/auth/login", json={"email": "nobody@company.com", "password": "x"})
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+@pytest.mark.asyncio
+async def test_login_inactive_employee_returns_401(client, db_session):
+    await _insert_employee(db_session, email="gone@company.com")
+    await db_session.execute(
+        text("UPDATE employees SET is_active=false WHERE email='gone@company.com'")
+    )
+    await db_session.commit()
+
+    response = await client.post("/api/auth/login", json={"email": "gone@company.com", "password": "Secret@123"})
+
+    assert response.status_code == 401

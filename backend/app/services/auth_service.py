@@ -1,0 +1,49 @@
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.errors import AppError
+from app.core.config import settings
+from app.core.security import (
+    create_access_token,
+    generate_refresh_token,
+    hash_password,
+    verify_password,
+)
+from app.models.employee import Employee
+from app.models.refresh_token import RefreshToken
+
+
+async def login(db: AsyncSession, email: str, password: str) -> tuple[str, str, Employee]:
+    result = await db.execute(
+        select(Employee).where(Employee.email == email, Employee.is_active == True)  # noqa: E712
+    )
+    employee = result.scalar_one_or_none()
+    if employee is None or not verify_password(password, employee.password_hash):
+        raise AppError(401, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng")
+
+    access_token = create_access_token(str(employee.id), employee.role)
+    raw_refresh, hashed_refresh = generate_refresh_token()
+
+    db.add(
+        RefreshToken(
+            id=uuid.uuid4(),
+            employee_id=employee.id,
+            token_hash=hashed_refresh,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days),
+            is_revoked=False,
+            created_at=datetime.now(timezone.utc),
+        )
+    )
+    await db.execute(
+        update(Employee).where(Employee.id == employee.id).values(last_login_at=datetime.now(timezone.utc))
+    )
+    await db.commit()
+
+    return access_token, raw_refresh, employee
+
+
+def hash_temp_password(plain: str) -> str:
+    return hash_password(plain)

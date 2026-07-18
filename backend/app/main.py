@@ -1,9 +1,22 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.api.auth import router as auth_router
+from app.api.errors import AppError
 from app.db.base import engine
+from app.schemas.common import error_response
 
 app = FastAPI(title="Fuwa AMS API")
+app.include_router(auth_router)
+
+
+@app.exception_handler(AppError)
+async def app_error_handler(request: Request, exc: AppError):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error_response(exc.code, exc.message, exc.details),
+    )
 
 
 @app.get("/health")
