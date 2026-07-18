@@ -647,12 +647,18 @@ def event_loop():
 
 @pytest_asyncio.fixture
 async def db_session():
+    # join_transaction_mode="create_savepoint" is required here: if any code under
+    # test calls session.commit() (every service function from Task 4 onward does),
+    # a plain bind-to-connection session would commit the outer transaction for real
+    # and leak data across tests. This mode wraps each commit in a SAVEPOINT instead,
+    # keeping the outer transaction intact for the final rollback below.
+    # (Fixed 2026-07-19 after Task 2 review — see docs/decisions.md.)
     async with test_engine.connect() as conn:
-        trans = await conn.begin()
-        session = AsyncSession(bind=conn, expire_on_commit=False)
+        await conn.begin()
+        session = AsyncSession(bind=conn, expire_on_commit=False, join_transaction_mode="create_savepoint")
         yield session
         await session.close()
-        await trans.rollback()
+        await conn.rollback()
 
 
 @pytest_asyncio.fixture
