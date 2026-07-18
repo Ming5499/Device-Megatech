@@ -133,6 +133,7 @@ pydantic==2.6.1
 pydantic-settings==2.1.0
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
 redis==5.0.1
 python-multipart==0.0.9
 pytest==8.0.0
