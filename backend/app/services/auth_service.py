@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -43,6 +44,26 @@ async def login(db: AsyncSession, email: str, password: str) -> tuple[str, str, 
     await db.commit()
 
     return access_token, raw_refresh, employee
+
+
+async def refresh_access_token(db: AsyncSession, raw_refresh_token: str | None) -> str:
+    if not raw_refresh_token:
+        raise AppError(401, "TOKEN_EXPIRED", "Refresh token không hợp lệ hoặc đã hết hạn")
+
+    hashed = hashlib.sha256(raw_refresh_token.encode()).hexdigest()
+    result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == hashed))
+    token_row = result.scalar_one_or_none()
+
+    if (
+        token_row is None
+        or token_row.is_revoked
+        or token_row.expires_at < datetime.now(timezone.utc)
+    ):
+        raise AppError(401, "TOKEN_EXPIRED", "Refresh token không hợp lệ hoặc đã hết hạn")
+
+    emp_result = await db.execute(select(Employee).where(Employee.id == token_row.employee_id))
+    employee = emp_result.scalar_one()
+    return create_access_token(str(employee.id), employee.role)
 
 
 def hash_temp_password(plain: str) -> str:

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -35,3 +35,9 @@ async def login(payload: LoginRequest, response: Response, db: AsyncSession = De
             },
         }
     )
+
+
+@router.post("/refresh")
+async def refresh(fuwa_refresh: str | None = Cookie(default=None), db: AsyncSession = Depends(get_db)):
+    access_token = await auth_service.refresh_access_token(db, fuwa_refresh)
+    return success_response({"access_token": access_token, "expires_in": settings.access_token_expire_minutes * 60})

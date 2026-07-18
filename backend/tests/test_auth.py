@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 import pytest
@@ -65,3 +66,43 @@ async def test_login_inactive_employee_returns_401(client, db_session):
     response = await client.post("/api/auth/login", json={"email": "gone@company.com", "password": "Secret@123"})
 
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_valid_cookie_returns_new_access_token(client, db_session):
+    await _insert_employee(db_session)
+    login_resp = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+    client.cookies.update(login_resp.cookies)
+
+    await asyncio.sleep(1.01)
+    response = await client.post("/api/auth/refresh")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert body["data"]["expires_in"] == 900
+    assert body["data"]["access_token"] != login_resp.json()["data"]["access_token"]
+
+
+@pytest.mark.asyncio
+async def test_refresh_without_cookie_returns_401(client, db_session):
+    response = await client.post("/api/auth/refresh")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_revoked_token_returns_401(client, db_session):
+    from sqlalchemy import text
+
+    await _insert_employee(db_session)
+    login_resp = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+    client.cookies.update(login_resp.cookies)
+    await db_session.execute(text("UPDATE refresh_tokens SET is_revoked=true, revoked_at=NOW()"))
+    await db_session.commit()
+
+    response = await client.post("/api/auth/refresh")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "TOKEN_EXPIRED"
