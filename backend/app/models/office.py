@@ -17,5 +17,5 @@ class Office(Base):
     longitude = mapped_column(Numeric(11, 8), nullable=True)
     gps_radius_meters: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean)
-    created_at = mapped_column(TIMESTAMP(timezone=True))
-    updated_at = mapped_column(TIMESTAMP(timezone=True))
+    created_at = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    updated_at = mapped_column(TIMESTAMP(timezone=True), nullable=False)

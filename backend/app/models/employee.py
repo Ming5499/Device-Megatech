@@ -26,5 +26,5 @@ class Employee(Base):
     photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean)
     last_login_at = mapped_column(TIMESTAMP(timezone=True), nullable=True)
-    created_at = mapped_column(TIMESTAMP(timezone=True))
-    updated_at = mapped_column(TIMESTAMP(timezone=True))
+    created_at = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    updated_at = mapped_column(TIMESTAMP(timezone=True), nullable=False)
