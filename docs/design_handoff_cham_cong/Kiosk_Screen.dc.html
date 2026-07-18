@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', sans-serif; }
+    body { margin: 0; }
+    input:focus { outline: none; }
+  </style>
+</helmet>
+
+<div style="min-height:100vh; background:#0B1220; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px;">
+  <div style="width:100%; max-width:520px; text-align:center;">
+    <div style="display:flex; align-items:center; justify-content:center; gap:10px; margin-bottom:6px;">
+      <div style="width:34px; height:34px; border-radius:9px; background:#2E6FF2; display:flex; align-items:center; justify-content:center; font-weight:800;">F</div>
+      <div style="font-size:16px; font-weight:700; color:#B9C2D6;">Fuwa · Kiosk chấm công</div>
+    </div>
+    <div style="font-size:56px; font-weight:800; letter-spacing:1px; margin:20px 0 2px;">{{ clockTime }}</div>
+    <div style="font-size:15px; color:#8A93A6; margin-bottom:32px;">{{ dateLabel }}</div>
+
+    <div style="width:220px; height:220px; border-radius:50%; margin:0 auto 28px; background:{{ faceBg }}; border:4px solid {{ faceBorder }}; display:flex; align-items:center; justify-content:center; transition:all 0.2s;">
+      <svg width="90" height="90" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="{{ faceIconColor }}" stroke-width="1.6"></circle><path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="{{ faceIconColor }}" stroke-width="1.6" stroke-linecap="round"></path></svg>
+    </div>
+
+    <sc-if value="{{ isIdle }}">
+      <div style="font-size:15px; color:#B9C2D6; margin-bottom:18px;">Nhập mã nhân viên hoặc quét thẻ / khuôn mặt</div>
+      <input type="text" value="{{ codeInput }}" onChange="{{ setCodeInput }}" placeholder="Mã nhân viên, VD: 003" style="width:100%; padding:14px 16px; font-size:16px; text-align:center; border-radius:12px; border:1px solid #253046; background:#111A2C; color:#fff; margin-bottom:16px;" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <button onClick="{{ handleCheckin }}" style="padding:16px; background:#16A34A; color:#fff; border:none; border-radius:12px; font-weight:700; font-size:16px; cursor:pointer;">Chấm công VÀO</button>
+        <button onClick="{{ handleCheckout }}" style="padding:16px; background:#2E6FF2; color:#fff; border:none; border-radius:12px; font-weight:700; font-size:16px; cursor:pointer;">Chấm công RA</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isSuccess }}">
+      <div style="font-size:20px; font-weight:800; color:#16A34A; margin-bottom:6px;">✓ {{ resultName }}</div>
+      <div style="font-size:14px; color:#B9C2D6;">{{ resultMsg }}</div>
+    </sc-if>
+
+    <sc-if value="{{ isFail }}">
+      <div style="font-size:20px; font-weight:800; color:#DC2626; margin-bottom:6px;">✕ Không nhận diện được</div>
+      <div style="font-size:14px; color:#B9C2D6;">Vui lòng thử lại hoặc liên hệ HR</div>
+    </sc-if>
+  </div>
+
+  <div style="position:fixed; bottom:18px; font-size:12px; color:#4B5563;">Màn hình dành cho bảo vệ / lễ tân · không dùng để đăng nhập quản trị</div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const DEMO_EMPLOYEES = {
+  '001': 'Hoàng Nguyên',
+  '002': 'Trần Thị Hương',
+  '003': 'Lê Minh Cường',
+  '004': 'Lý Thị Kim',
+  '005': 'Nguyễn Văn An',
+};
+
+class Component extends DCLogic {
+  state = {
+    now: new Date(),
+    codeInput: '',
+    mode: 'idle', // idle | success | fail
+    resultName: '',
+    resultMsg: '',
+  };
+
+  componentDidMount() {
+    this._timer = setInterval(() => this.setState({ now: new Date() }), 1000);
+  }
+  componentWillUnmount() {
+    if (this._timer) clearInterval(this._timer);
+  }
+
+  setCodeInput = (e) => this.setState({ codeInput: e.target.value });
+
+  resolve(action) {
+    const name = DEMO_EMPLOYEES[this.state.codeInput.trim()];
+    if (!name) {
+      this.setState({ mode: 'fail' });
+    } else {
+      const time = this.state.now.toTimeString().slice(0, 5);
+      this.setState({ mode: 'success', resultName: name, resultMsg: (action === 'in' ? 'Chấm công vào lúc ' : 'Chấm công ra lúc ') + time });
+    }
+    if (this._resetTimer) clearTimeout(this._resetTimer);
+    this._resetTimer = setTimeout(() => this.setState({ mode: 'idle', codeInput: '' }), 2500);
+  }
+
+  handleCheckin = () => this.resolve('in');
+  handleCheckout = () => this.resolve('out');
+
+  renderVals() {
+    const s = this.state;
+    const pad = (n) => String(n).padStart(2, '0');
+    const clockTime = pad(s.now.getHours()) + ':' + pad(s.now.getMinutes()) + ':' + pad(s.now.getSeconds());
+    const weekdays = ['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+    const dateLabel = weekdays[s.now.getDay()] + ', ' + pad(s.now.getDate()) + '/' + pad(s.now.getMonth() + 1) + '/' + s.now.getFullYear();
+
+    let faceBg = '#111A2C', faceBorder = '#253046', faceIconColor = '#4B5563';
+    if (s.mode === 'success') { faceBg = '#0F2A1B'; faceBorder = '#16A34A'; faceIconColor = '#16A34A'; }
+    if (s.mode === 'fail') { faceBg = '#2A1414'; faceBorder = '#DC2626'; faceIconColor = '#DC2626'; }
+
+    return {
+      clockTime, dateLabel,
+      faceBg, faceBorder, faceIconColor,
+      isIdle: s.mode === 'idle',
+      isSuccess: s.mode === 'success',
+      isFail: s.mode === 'fail',
+      codeInput: s.codeInput, setCodeInput: this.setCodeInput,
+      handleCheckin: this.handleCheckin, handleCheckout: this.handleCheckout,
+      resultName: s.resultName, resultMsg: s.resultMsg,
+    };
+  }
+}
+
+</script>
+</body>
+</html>

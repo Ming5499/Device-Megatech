@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <template id="__bundler_thumbnail" data-bg-color="#F5F7FB">
+    <svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+      <rect width="1200" height="800" fill="#F5F7FB"/>
+      <rect x="80" y="80" width="200" height="640" rx="20" fill="#FFFFFF" stroke="#E7EAF2" stroke-width="4"/>
+      <circle cx="150" cy="150" r="26" fill="#2E6FF2"/>
+      <rect x="110" y="220" width="140" height="20" rx="6" fill="#EAF1FF"/>
+      <rect x="110" y="260" width="140" height="20" rx="6" fill="#F0F2F7"/>
+      <rect x="110" y="300" width="140" height="20" rx="6" fill="#F0F2F7"/>
+      <rect x="340" y="80" width="780" height="150" rx="16" fill="#FFFFFF" stroke="#E7EAF2" stroke-width="4"/>
+      <rect x="340" y="260" width="380" height="460" rx="16" fill="#FFFFFF" stroke="#E7EAF2" stroke-width="4"/>
+      <rect x="740" y="260" width="380" height="460" rx="16" fill="#FFFFFF" stroke="#E7EAF2" stroke-width="4"/>
+    </svg>
+  </template>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', sans-serif; }
+    body { margin: 0; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #D7DEEA; border-radius: 8px; }
+    input, select { font-family: inherit; }
+    button { white-space: nowrap; }
+    a { color: #2E6FF2; }
+    a:hover { color: #1E4FBE; }
+    input:focus, select:focus { outline: none; border-color: #2E6FF2 !important; box-shadow: 0 0 0 3px rgba(46,111,242,0.12); }
+  </style>
+</helmet>
+
+<div style="display:flex; min-height:100vh; background:#F5F7FB; color:#151B29; font-size:14px;">
+
+  <!-- NOTIFICATION BELL -->
+  <div style="position:fixed; top:20px; right:28px; z-index:40;">
+    <div onClick="{{ toggleNotif }}" style="width:40px; height:40px; border-radius:50%; background:#fff; border:1px solid #E7EAF2; display:flex; align-items:center; justify-content:center; cursor:pointer; position:relative; box-shadow:0 2px 6px rgba(21,27,41,0.06);">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" stroke="#4B5563" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M13.7 21a2 2 0 01-3.4 0" stroke="#4B5563" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      <sc-if value="{{ hasAlerts }}"><div style="position:absolute; top:-2px; right:-2px; min-width:16px; height:16px; padding:0 3px; border-radius:100px; background:#DC2626; color:#fff; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center;">{{ alertCount }}</div></sc-if>
+    </div>
+    <sc-if value="{{ notifOpen }}">
+      <div style="position:absolute; top:48px; right:0; width:320px; background:#fff; border:1px solid #E7EAF2; border-radius:12px; box-shadow:0 12px 32px rgba(21,27,41,0.15); padding:14px;">
+        <div style="font-size:13.5px; font-weight:700; margin-bottom:10px;">Thông báo</div>
+        <sc-if value="{{ hasAlerts }}">
+          <sc-for list="{{ alerts }}" as="al" hint-placeholder-count="3">
+            <div style="display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-bottom:1px solid #F5F6FA; font-size:13px;">
+              <div style="width:7px; height:7px; border-radius:50%; background:{{ al.color }}; margin-top:6px; flex-shrink:0;"></div>
+              <div>{{ al.text }}</div>
+            </div>
+          </sc-for>
+        </sc-if>
+      </div>
+    </sc-if>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div style="width:264px; flex-shrink:0; background:#FFFFFF; border-right:1px solid #E7EAF2; display:flex; flex-direction:column; position:sticky; top:0; height:100vh;">
+    <div style="padding:20px 18px; display:flex; align-items:center; gap:10px; border-bottom:1px solid #EEF1F7;">
+      <div style="width:38px; height:38px; border-radius:10px; background:#2E6FF2; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:16px; flex-shrink:0;">F</div>
+      <div style="min-width:0;">
+        <div style="font-weight:700; font-size:14px; color:#151B29; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Công ty CP Fuwa</div>
+        <div style="font-size:12px; color:#8A93A6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Hoàng Nguyên · Director</div>
+      </div>
+    </div>
+
+    <div style="flex:1; padding:14px 12px; display:flex; flex-direction:column; gap:2px; overflow-y:auto;">
+      <sc-for list="{{ navItems }}" as="item" hint-placeholder-count="7">
+        <div onClick="{{ item.onClick }}" style="display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:8px; cursor:pointer; color:{{ item.color }}; background:{{ item.bg }}; font-weight:{{ item.weight }}; font-size:13.5px;" style-hover="background:#F0F4FF">
+          <div style="width:18px; height:18px; flex-shrink:0; display:flex; align-items:center; justify-content:center;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+              <sc-if value="{{ item.icon }}" hint-placeholder-val="grid">
+                <sc-if value="{{ item.isGrid }}"><rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.8"></rect><rect x="13" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.8"></rect><rect x="3" y="13" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.8"></rect><rect x="13" y="13" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.8"></rect></sc-if>
+                <sc-if value="{{ item.isCalendar }}"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.8"></rect><line x1="3" y1="10" x2="21" y2="10" stroke="currentColor" stroke-width="1.8"></line><line x1="8" y1="3" x2="8" y2="7" stroke="currentColor" stroke-width="1.8"></line><line x1="16" y1="3" x2="16" y2="7" stroke="currentColor" stroke-width="1.8"></line></sc-if>
+                <sc-if value="{{ item.isClock }}"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"></circle><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></sc-if>
+                <sc-if value="{{ item.isPeople }}"><circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8"></circle><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path><circle cx="17.5" cy="8.5" r="2.2" stroke="currentColor" stroke-width="1.6"></circle></sc-if>
+                <sc-if value="{{ item.isLayers }}"><path d="M12 3l8 4-8 4-8-4 8-4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path><path d="M4 12l8 4 8-4" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path><path d="M4 16l8 4 8-4" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></sc-if>
+                <sc-if value="{{ item.isBars }}"><rect x="4" y="13" width="4" height="8" rx="1" stroke="currentColor" stroke-width="1.8"></rect><rect x="10" y="8" width="4" height="13" rx="1" stroke="currentColor" stroke-width="1.8"></rect><rect x="16" y="4" width="4" height="17" rx="1" stroke="currentColor" stroke-width="1.8"></rect></sc-if>
+                <sc-if value="{{ item.isGear }}"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"></circle><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2 3"></circle></sc-if>
+              </sc-if>
+            </svg>
+          </div>
+          <span style="white-space:nowrap;">{{ item.label }}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="padding:14px 12px; border-top:1px solid #EEF1F7;">
+      <div onClick="{{ handleLogout }}" style="display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:8px; cursor:pointer; color:#8A93A6; font-size:13.5px;" style-hover="background:#F6F8FB; color:#DC2626">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M15 17l5-5-5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><path d="M20 12H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>
+        <span>Đăng xuất</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div style="flex:1; min-width:0; padding:28px 32px 60px; max-width:1400px;">
+
+    <!-- TỔNG QUAN -->
+    <sc-if value="{{ isTongQuan }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:22px;">
+        <div>
+          <div style="font-size:22px; font-weight:800;">Tổng quan</div>
+          <div style="font-size:13px; color:#8A93A6; margin-top:2px;">Thứ Tư, 10/06/2026</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:22px;">
+        <sc-for list="{{ kpiCards }}" as="kpi" hint-placeholder-count="4">
+          <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:18px 20px;">
+            <div style="font-size:12.5px; color:#8A93A6; font-weight:600;">{{ kpi.label }}</div>
+            <div style="font-size:28px; font-weight:800; margin-top:8px; color:{{ kpi.color }};">{{ kpi.value }}</div>
+            <div style="font-size:12px; color:#8A93A6; margin-top:4px;">{{ kpi.sub }}</div>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1.4fr 1fr; gap:16px; margin-bottom:16px; align-items:start;">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+            <div style="font-size:15.5px; font-weight:700;">Chấm công hôm nay</div>
+            <div onClick="{{ goToChamCong }}" style="font-size:12.5px; color:#2E6FF2; font-weight:600; cursor:pointer;">Xem tất cả →</div>
+          </div>
+          <sc-for list="{{ todayPreview }}" as="row" hint-placeholder-count="6">
+            <div style="display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid #F2F4F9;">
+              <div style="width:32px; height:32px; border-radius:50%; background:#EAF1FF; color:#2E6FF2; font-weight:700; font-size:12.5px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">{{ row.initials }}</div>
+              <div style="flex:1; min-width:0;">
+                <div style="font-weight:600; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ row.name }}</div>
+                <div style="font-size:12px; color:#8A93A6;">{{ row.deptName }}</div>
+              </div>
+              <div style="font-size:13px; color:#4B5563; width:56px; text-align:right;">{{ row.checkin }}</div>
+              <div style="padding:3px 10px; border-radius:100px; font-size:12px; font-weight:600; background:{{ row.statusBg }}; color:{{ row.statusFg }}; width:78px; text-align:center;">{{ row.statusLabel }}</div>
+            </div>
+          </sc-for>
+        </div>
+
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px;">
+          <div style="font-size:15.5px; font-weight:700; margin-bottom:14px;">Nhân sự theo phòng ban</div>
+          <sc-for list="{{ deptDistribution }}" as="d" hint-placeholder-count="5">
+            <div style="margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;">
+                <span style="font-weight:600;">{{ d.name }}</span>
+                <span style="color:#8A93A6;">{{ d.count }} người</span>
+              </div>
+              <div style="height:7px; background:#F0F2F7; border-radius:100px; overflow:hidden;">
+                <div style="height:100%; width:{{ d.pct }}%; background:#2E6FF2; border-radius:100px;"></div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px;">
+        <div style="font-size:15.5px; font-weight:700; margin-bottom:14px;">Ca làm đang áp dụng</div>
+        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:14px;">
+          <sc-for list="{{ shiftSummary }}" as="s" hint-placeholder-count="4">
+            <div style="border:1px solid #EEF1F7; border-radius:12px; padding:14px;">
+              <div style="font-weight:700; font-size:14px;">{{ s.name }}</div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-top:4px;">{{ s.range }}</div>
+              <div style="font-size:12.5px; color:#2E6FF2; font-weight:600; margin-top:8px;">{{ s.count }} nhân viên</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- LỊCH CHẤM CÔNG -->
+    <sc-if value="{{ isLichCong }}">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;">
+        <div style="font-size:22px; font-weight:800;">Lịch chấm công</div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div onClick="{{ shiftMonth }}" style="width:30px; height:30px; border-radius:8px; border:1px solid #E7EAF2; display:flex; align-items:center; justify-content:center; cursor:pointer; background:#fff;">‹</div>
+          <div style="font-weight:700; font-size:14px; width:70px; text-align:center;">{{ monthLabel }}</div>
+          <div onClick="{{ shiftMonth }}" style="width:30px; height:30px; border-radius:8px; border:1px solid #E7EAF2; display:flex; align-items:center; justify-content:center; cursor:pointer; background:#fff;">›</div>
+        </div>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:18px 20px; margin-bottom:14px;">
+        <div style="font-size:12.5px; font-weight:700; color:#8A93A6; margin-bottom:10px;">BỘ LỌC</div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px;">
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Phòng ban</div>
+            <select value="{{ lcDept }}" onChange="{{ setLcDept }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ departments }}" as="dep"><option value="{{ dep.id }}">{{ dep.name }}</option></sc-for>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Ca làm</div>
+            <select value="{{ lcShift }}" onChange="{{ setLcShift }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ shifts }}" as="sh"><option value="{{ sh.id }}">{{ sh.name }}</option></sc-for>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Nhân viên</div>
+            <select value="{{ lcEmp }}" onChange="{{ setLcEmp }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ employees }}" as="em"><option value="{{ em.id }}">{{ em.name }}</option></sc-for>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:16px; margin-bottom:12px; flex-wrap:wrap;">
+        <sc-for list="{{ legend }}" as="l" hint-placeholder-count="5">
+          <div style="display:flex; align-items:center; gap:6px; font-size:12px; color:#4B5563;">
+            <span style="width:20px; height:18px; border-radius:5px; background:{{ l.bg }}; color:{{ l.fg }}; font-weight:700; font-size:11px; display:flex; align-items:center; justify-content:center;">{{ l.code }}</span>
+            <span>{{ l.label }}</span>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:auto;">
+        <div style="min-width:1100px;">
+          <div style="display:grid; grid-template-columns:190px repeat(30, 32px); border-bottom:1px solid #EEF1F7; position:sticky; top:0; background:#fff; z-index:1;">
+            <div style="padding:10px 14px; font-size:12px; font-weight:700; color:#8A93A6;">Nhân viên</div>
+            <sc-for list="{{ dayHeaders }}" as="d" hint-placeholder-count="30">
+              <div style="padding:10px 0; font-size:11.5px; font-weight:600; color:#8A93A6; text-align:center;">{{ d }}</div>
+            </sc-for>
+          </div>
+          <sc-for list="{{ calendarRows }}" as="row" hint-placeholder-count="10">
+            <div style="display:grid; grid-template-columns:190px repeat(30, 32px); border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="padding:10px 14px;">
+                <div style="font-weight:600; font-size:13px;">{{ row.name }}</div>
+                <div style="font-size:11.5px; color:#8A93A6;">{{ row.deptName }} · {{ row.shiftName }}</div>
+              </div>
+              <sc-for list="{{ row.cells }}" as="c" hint-placeholder-count="30">
+                <div onClick="{{ c.onCellClick }}" style="text-align:center; padding:6px 0; cursor:{{ c.cursor }}; position:relative;">
+                  <span style="display:inline-flex; width:24px; height:20px; border-radius:5px; align-items:center; justify-content:center; font-size:10.5px; font-weight:700; background:{{ c.bg }}; color:{{ c.fg }};">{{ c.code }}</span>
+                  <sc-if value="{{ c.hasFlag }}"><div style="position:absolute; top:2px; right:2px; width:6px; height:6px; border-radius:50%; background:#2E6FF2;"></div></sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- CHẤM CÔNG -->
+    <sc-if value="{{ isChamCong }}">
+      <div style="font-size:22px; font-weight:800; margin-bottom:18px;">Chấm công</div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+        <div style="font-size:12.5px; font-weight:700; color:#8A93A6; margin-bottom:10px;">BỘ LỌC</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:14px; align-items:end;">
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Ngày</div>
+            <input type="date" value="{{ ccDate }}" onChange="{{ setCcDate }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Phòng ban</div>
+            <select value="{{ ccDept }}" onChange="{{ setCcDept }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ departments }}" as="dep"><option value="{{ dep.id }}">{{ dep.name }}</option></sc-for>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Ca làm</div>
+            <select value="{{ ccShift }}" onChange="{{ setCcShift }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ shifts }}" as="sh"><option value="{{ sh.id }}">{{ sh.name }}</option></sc-for>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Trạng thái</div>
+            <select value="{{ ccStatus }}" onChange="{{ setCcStatus }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <option value="ontime">Đúng giờ</option>
+              <option value="late">Muộn</option>
+            </select>
+          </div>
+          <button onClick="{{ applyCcFilter }}" style="padding:9px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Lọc</button>
+        </div>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:hidden;">
+        <div style="display:grid; grid-template-columns:1.5fr 1fr 1.2fr 0.8fr 0.8fr 1fr 1fr; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+          <div>Nhân viên</div><div>Phòng ban</div><div>Ca</div><div>Giờ vào</div><div>Giờ ra</div><div>Trạng thái</div><div>Loại</div>
+        </div>
+        <sc-for list="{{ attendanceFiltered }}" as="row" hint-placeholder-count="10">
+          <div style="display:grid; grid-template-columns:1.5fr 1fr 1.2fr 0.8fr 0.8fr 1fr 1fr; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+            <div style="font-weight:600;">{{ row.name }}</div>
+            <div style="color:#4B5563;">{{ row.deptName }}</div>
+            <div style="color:#4B5563;">{{ row.shiftName }}</div>
+            <div>{{ row.checkin }}</div>
+            <div>{{ row.checkout }}</div>
+            <div><span style="padding:3px 10px; border-radius:100px; font-size:12px; font-weight:600; background:{{ row.statusBg }}; color:{{ row.statusFg }};">{{ row.statusLabel }}</span></div>
+            <div style="display:flex; align-items:center; gap:5px; color:#4B5563;">
+              <span>{{ row.type }}</span>
+              <sc-if value="{{ row.isRemote }}"><span onClick="{{ row.onViewGps }}" style="color:#2E6FF2; font-weight:600; cursor:pointer; font-size:12px;">📍 Vị trí</span></sc-if>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <!-- THIẾT BỊ -->
+    <sc-if value="{{ isThietBi }}">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;">
+        <div style="font-size:22px; font-weight:800;">Thiết bị</div>
+        <sc-if value="{{ offlineDeviceCount }}"><div style="font-size:12.5px; color:#DC2626; font-weight:600;">{{ offlineDeviceCount }} thiết bị offline</div></sc-if>
+      </div>
+      <a href="./Kiosk Cham Cong.dc.html" target="_blank" style="display:inline-flex; align-items:center; gap:8px; padding:10px 16px; background:#151B29; color:#fff; border-radius:10px; font-size:13px; font-weight:600; text-decoration:none; margin-bottom:20px;">🖥️ Mở màn hình Kiosk (bảo vệ) ↗</a>
+
+      <div style="display:inline-flex; flex-wrap:wrap; background:#EEF1F7; border-radius:10px; padding:4px; margin-bottom:20px; gap:2px;">
+        <div onClick="{{ deviceTabList }}" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:{{ dvListBg }}; color:{{ dvListFg }};">Device List</div>
+        <div onClick="{{ deviceTabHealth }}" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:{{ dvHealthBg }}; color:{{ dvHealthFg }};">Device Health</div>
+        <div onClick="{{ deviceTabLogs }}" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:{{ dvLogsBg }}; color:{{ dvLogsFg }};">Device Logs</div>
+        <div onClick="{{ deviceTabSync }}" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:{{ dvSyncBg }}; color:{{ dvSyncFg }};">Sync Center</div>
+        <div onClick="{{ deviceTabFirmware }}" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:{{ dvFirmwareBg }}; color:{{ dvFirmwareFg }};">Firmware</div>
+        <div onClick="{{ deviceTabLicense }}" style="padding:8px 16px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:{{ dvLicenseBg }}; color:{{ dvLicenseFg }};">License</div>
+      </div>
+
+      <!-- Device List -->
+      <sc-if value="{{ isDvList }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px; margin-bottom:18px;">
+          <div style="font-size:15.5px; font-weight:700; margin-bottom:16px;">{{ deviceFormTitle }}</div>
+          <div style="display:grid; grid-template-columns:1.4fr 1.2fr 1fr 0.8fr; gap:14px; margin-bottom:16px;">
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Tên thiết bị</div>
+              <input type="text" value="{{ deviceForm.name }}" onChange="{{ setDeviceFormName }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Loại thiết bị</div>
+              <select value="{{ deviceForm.type }}" onChange="{{ setDeviceFormType }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+                <sc-for list="{{ deviceTypes }}" as="t"><option value="{{ t }}">{{ t }}</option></sc-for>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Địa chỉ IP</div>
+              <input type="text" placeholder="192.168.1.20" value="{{ deviceForm.ip }}" onChange="{{ setDeviceFormIp }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Port</div>
+              <input type="text" value="{{ deviceForm.port }}" onChange="{{ setDeviceFormPort }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <sc-if value="{{ deviceEditing }}"><button onClick="{{ cancelDeviceEdit }}" style="padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Huỷ</button></sc-if>
+            <button onClick="{{ submitDevice }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">{{ deviceSubmitLabel }}</button>
+          </div>
+        </div>
+
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:auto;">
+          <div style="display:grid; grid-template-columns:1.3fr 1.2fr 1.3fr 0.9fr 0.8fr 1.3fr 1.2fr; min-width:1050px; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Tên</div><div>Loại</div><div>IP:Port</div><div>Trạng thái</div><div>FW</div><div>Đồng bộ cuối</div><div>Thao tác</div>
+          </div>
+          <sc-for list="{{ devicesView }}" as="d" hint-placeholder-count="3">
+            <div style="display:grid; grid-template-columns:1.3fr 1.2fr 1.3fr 0.9fr 0.8fr 1.3fr 1.2fr; min-width:1050px; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="font-weight:600;">{{ d.name }}</div>
+              <div style="color:#4B5563;">{{ d.type }}</div>
+              <div style="color:#4B5563;">{{ d.ip }}:{{ d.port }}</div>
+              <div style="color:{{ d.statusFg }}; font-weight:600;">{{ d.statusLabel }}</div>
+              <div style="color:#8A93A6;">{{ d.firmware }}</div>
+              <div style="color:#8A93A6; font-size:12.5px;">{{ d.lastSync }}</div>
+              <div style="display:flex; gap:6px;">
+                <button onClick="{{ d.onSync }}" style="padding:5px 10px; background:#EAF1FF; color:#2E6FF2; border:none; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">Đồng bộ</button>
+                <button onClick="{{ d.onEdit }}" style="padding:5px 10px; background:#F0F2F7; color:#4B5563; border:none; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">Sửa</button>
+                <button onClick="{{ d.onDelete }}" style="padding:5px 10px; background:#FEE9E9; color:#DC2626; border:none; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer;">Xoá</button>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- Device Health -->
+      <sc-if value="{{ isDvHealth }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px; margin-bottom:16px;">
+          <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Chọn thiết bị</div>
+          <select value="{{ healthDeviceId }}" onChange="{{ setHealthDevice }}" style="width:280px; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+            <sc-for list="{{ devices }}" as="d"><option value="{{ d.id }}">{{ d.name }}</option></sc-for>
+          </select>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:16px;">
+          <sc-for list="{{ healthMetrics }}" as="m" hint-placeholder-count="4">
+            <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:18px 20px;">
+              <div style="font-size:12.5px; color:#8A93A6; font-weight:600;">{{ m.label }}</div>
+              <div style="font-size:26px; font-weight:800; margin-top:8px; color:{{ m.color }};">{{ m.value }}{{ m.unit }}</div>
+              <div style="height:7px; background:#F0F2F7; border-radius:100px; overflow:hidden; margin-top:10px;">
+                <div style="height:100%; width:{{ m.value }}%; background:{{ m.color }}; border-radius:100px;"></div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- Device Logs -->
+      <sc-if value="{{ isDvLogs }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:0.7fr 1.3fr 1.3fr 1.2fr 0.9fr; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Giờ</div><div>Nhân viên</div><div>Sự kiện</div><div>Thiết bị</div><div>Kết quả</div>
+          </div>
+          <sc-for list="{{ deviceLogsView }}" as="l" hint-placeholder-count="4">
+            <div style="display:grid; grid-template-columns:0.7fr 1.3fr 1.3fr 1.2fr 0.9fr; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="color:#4B5563;">{{ l.time }}</div>
+              <div style="font-weight:600;">{{ l.employee }}</div>
+              <div style="color:#4B5563;">{{ l.event }}</div>
+              <div style="color:#4B5563;">{{ l.device }}</div>
+              <div><span style="padding:3px 10px; border-radius:100px; font-size:12px; font-weight:600; background:{{ l.resultBg }}; color:{{ l.resultFg }};">{{ l.resultLabel }}</span></div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- Sync Center -->
+      <sc-if value="{{ isDvSync }}">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+          <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px;">
+            <div style="font-size:15.5px; font-weight:700; margin-bottom:14px;">Đồng bộ & điều khiển thiết bị</div>
+            <div style="display:flex; align-items:center; gap:10px; font-size:13px; color:#4B5563; margin-bottom:16px;">
+              <span style="padding:5px 12px; background:#EAF1FF; color:#2E6FF2; border-radius:100px; font-weight:600;">Sync Employee</span>
+              <span>↓</span>
+              <span style="padding:5px 12px; background:#F0F2F7; color:#4B5563; border-radius:100px; font-weight:600;">Machine</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <button onClick="{{ runSyncEmployee }}" style="padding:10px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;">Sync Employee</button>
+              <button onClick="{{ runDownloadLogs }}" style="padding:10px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;">Download Logs</button>
+              <button onClick="{{ runClearLogs }}" style="padding:10px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;">Clear Logs</button>
+              <button onClick="{{ runRestartDevice }}" style="padding:10px; background:#FEE9E9; color:#DC2626; border:none; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;">Restart Device</button>
+              <button onClick="{{ runTimeSync }}" style="padding:10px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;">Time Sync</button>
+              <button onClick="{{ runOpenDoor }}" style="padding:10px; background:#DCFCE7; color:#16A34A; border:none; border-radius:8px; font-weight:600; font-size:13px; cursor:pointer;">Open Door</button>
+            </div>
+          </div>
+          <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px;">
+            <div style="font-size:15.5px; font-weight:700; margin-bottom:14px;">Face Enrollment</div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12.5px; color:#4B5563; margin-bottom:18px;">
+              <span style="padding:6px 12px; background:#EAF1FF; color:#2E6FF2; border-radius:100px; font-weight:600;">Employee</span>
+              <span>↓</span>
+              <span style="padding:6px 12px; background:#F0F2F7; border-radius:100px; font-weight:600;">Upload Face</span>
+              <span>↓</span>
+              <span style="padding:6px 12px; background:#F0F2F7; border-radius:100px; font-weight:600;">Sync</span>
+              <span>↓</span>
+              <span style="padding:6px 12px; background:#DCFCE7; color:#16A34A; border-radius:100px; font-weight:600;">Success</span>
+            </div>
+            <button onClick="{{ runFaceEnroll }}" style="padding:10px 18px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Chạy demo enrollment</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- Firmware -->
+      <sc-if value="{{ isDvFirmware }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Thiết bị</div><div>Phiên bản hiện tại</div><div>Phiên bản mới nhất</div><div>Thao tác</div>
+          </div>
+          <sc-for list="{{ devicesView }}" as="d" hint-placeholder-count="3">
+            <div style="display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="font-weight:600;">{{ d.name }}</div>
+              <div style="color:#4B5563;">{{ d.firmware }}</div>
+              <div style="color:#16A34A; font-weight:600;">3.1.0</div>
+              <div><button onClick="{{ runTimeSync }}" style="padding:6px 14px; background:#EAF1FF; color:#2E6FF2; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Cập nhật</button></div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- License -->
+      <sc-if value="{{ isDvLicense }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:24px; max-width:480px;">
+          <div style="font-size:15.5px; font-weight:700; margin-bottom:16px;">Giấy phép sử dụng</div>
+          <div style="display:flex; flex-direction:column; gap:12px; font-size:13.5px;">
+            <div style="display:flex; justify-content:space-between;"><span style="color:#8A93A6;">Mã license</span><strong>FUWA-ATT-2026-XJ39</strong></div>
+            <div style="display:flex; justify-content:space-between;"><span style="color:#8A93A6;">Gói</span><strong>Enterprise · 50 thiết bị</strong></div>
+            <div style="display:flex; justify-content:space-between;"><span style="color:#8A93A6;">Hết hạn</span><strong>31/12/2026</strong></div>
+            <div style="display:flex; justify-content:space-between;"><span style="color:#8A93A6;">Trạng thái</span><span style="color:#16A34A; font-weight:700;">Đang hoạt động</span></div>
+          </div>
+          <button onClick="{{ runTimeSync }}" style="margin-top:20px; padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Gia hạn license</button>
+        </div>
+      </sc-if>
+    </sc-if>
+
+    <!-- NHÂN VIÊN -->
+    <sc-if value="{{ isNhanVien }}">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;">
+        <div style="font-size:22px; font-weight:800;">Nhân viên</div>
+        <button onClick="{{ openAddEmployee }}" style="padding:10px 18px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer; white-space:nowrap;">+ Thêm nhân viên</button>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+        <div style="font-size:12.5px; font-weight:700; color:#8A93A6; margin-bottom:10px;">BỘ LỌC</div>
+        <div style="display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr; gap:14px;">
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Tìm kiếm</div>
+            <input type="text" placeholder="Tên, chức danh..." value="{{ empSearch }}" onChange="{{ setEmpSearch }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Phòng ban</div>
+            <select value="{{ empDept }}" onChange="{{ setEmpDept }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ departments }}" as="dep"><option value="{{ dep.id }}">{{ dep.name }}</option></sc-for>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Ca làm</div>
+            <select value="{{ empShift }}" onChange="{{ setEmpShift }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ shifts }}" as="sh"><option value="{{ sh.id }}">{{ sh.name }}</option></sc-for>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Vai trò</div>
+            <select value="{{ empRole }}" onChange="{{ setEmpRole }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <option value="DIRECTOR">Director</option>
+              <option value="HR">HR</option>
+              <option value="EMPLOYEE">Employee</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:auto;">
+        <div style="display:grid; grid-template-columns:1.3fr 1fr 1fr 1.2fr 0.8fr 1.3fr 0.9fr 1.1fr; min-width:1050px; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+          <div>Họ tên</div><div>Phòng ban</div><div>Ca</div><div>Cơ sở</div><div>Remote</div><div>Chức danh</div><div>Vai trò</div><div>Thao tác</div>
+        </div>
+        <sc-for list="{{ employeesFiltered }}" as="em" hint-placeholder-count="10">
+          <div style="display:grid; grid-template-columns:1.3fr 1fr 1fr 1.2fr 0.8fr 1.3fr 0.9fr 1.1fr; min-width:1050px; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+            <div style="font-weight:600;">{{ em.name }}</div>
+            <div style="color:#4B5563;">{{ em.deptName }}</div>
+            <div style="color:#4B5563;">{{ em.shiftName }}</div>
+            <div style="color:#4B5563;">{{ em.baseName }}</div>
+            <div>
+              <sc-if value="{{ em.remote }}"><span style="color:#2E6FF2; font-weight:600;">📡 Có</span></sc-if>
+              <sc-if value="{{ em.notRemote }}"><span style="color:#8A93A6;">—</span></sc-if>
+            </div>
+            <div style="color:#4B5563;">{{ em.title }}</div>
+            <div><span style="padding:3px 10px; border-radius:100px; font-size:11.5px; font-weight:700; background:{{ em.roleBg }}; color:{{ em.roleFg }};">{{ em.role }}</span></div>
+            <div>
+              <sc-if value="{{ em.isDirector }}"><span style="color:#B7BCC7; font-size:12.5px;">Không thể sửa/xoá</span></sc-if>
+              <sc-if value="{{ em.notDirector }}">
+                <div style="display:flex; gap:8px;">
+                  <button onClick="{{ em.onEdit }}" style="padding:5px 12px; background:#EAF1FF; color:#2E6FF2; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Sửa</button>
+                  <button onClick="{{ em.onDelete }}" style="padding:5px 12px; background:#FEE9E9; color:#DC2626; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Xoá</button>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <!-- CA / PHÒNG BAN / CƠ SỞ -->
+    <sc-if value="{{ isCaPbCoSo }}">
+      <div style="font-size:22px; font-weight:800; margin-bottom:18px;">Ca làm, Phòng ban & Cơ sở</div>
+
+      <div style="display:inline-flex; background:#EEF1F7; border-radius:10px; padding:4px; margin-bottom:20px;">
+        <div onClick="{{ setSubCa }}" style="padding:8px 20px; border-radius:8px; font-size:13.5px; font-weight:600; cursor:pointer; background:{{ subCaBg }}; color:{{ subCaFg }};">Ca làm</div>
+        <div onClick="{{ setSubPb }}" style="padding:8px 20px; border-radius:8px; font-size:13.5px; font-weight:600; cursor:pointer; background:{{ subPbBg }}; color:{{ subPbFg }};">Phòng ban</div>
+        <div onClick="{{ setSubCoSo }}" style="padding:8px 20px; border-radius:8px; font-size:13.5px; font-weight:600; cursor:pointer; background:{{ subCoSoBg }}; color:{{ subCoSoFg }};">Cơ sở</div>
+      </div>
+
+      <!-- CA LÀM -->
+      <sc-if value="{{ isSubCa }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px; margin-bottom:18px;">
+          <div style="font-size:15.5px; font-weight:700; margin-bottom:16px;">{{ shiftFormTitle }}</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:14px;">
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Tên ca</div>
+              <input type="text" value="{{ shiftForm.name }}" onChange="{{ setShiftName }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Giờ vào</div>
+              <input type="text" placeholder="HH:mm" value="{{ shiftForm.start }}" onChange="{{ setShiftStart }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Giờ ra</div>
+              <input type="text" placeholder="HH:mm" value="{{ shiftForm.end }}" onChange="{{ setShiftEnd }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Cho phép trễ (phút)</div>
+              <input type="number" value="{{ shiftForm.late }}" onChange="{{ setShiftLate }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+          </div>
+          <div style="margin-bottom:14px;">
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:8px;">Ngày làm việc</div>
+            <div style="display:flex; gap:8px;">
+              <sc-for list="{{ shiftDaysChips }}" as="c" hint-placeholder-count="7">
+                <div onClick="{{ c.toggle }}" style="width:42px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:600; cursor:pointer; background:{{ c.bg }}; color:{{ c.fg }}; border:1px solid {{ c.border }};">{{ c.label }}</div>
+              </sc-for>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+              <input type="checkbox" checked="{{ shiftForm.default }}" onChange="{{ toggleShiftDefault }}" />
+              Ca mặc định
+            </label>
+            <div style="display:flex; gap:10px;">
+              <sc-if value="{{ shiftEditing }}"><button onClick="{{ cancelShiftEdit }}" style="padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Huỷ</button></sc-if>
+              <button onClick="{{ submitShift }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">{{ shiftSubmitLabel }}</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:1.6fr 1.2fr 0.7fr 0.6fr 0.8fr 1fr 1.2fr; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Tên</div><div>Giờ</div><div>Trễ</div><div>NV</div><div>Mặc định</div><div>Trạng thái</div><div>Thao tác</div>
+          </div>
+          <sc-for list="{{ shiftsView }}" as="s" hint-placeholder-count="4">
+            <div style="display:grid; grid-template-columns:1.6fr 1.2fr 0.7fr 0.6fr 0.8fr 1fr 1.2fr; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="font-weight:600;">{{ s.name }}</div>
+              <div style="color:#4B5563;">{{ s.range }}</div>
+              <div style="color:#4B5563;">{{ s.late }}p</div>
+              <div style="color:#4B5563;">{{ s.count }}</div>
+              <div>{{ s.defaultMark }}</div>
+              <div><span style="padding:3px 10px; border-radius:100px; font-size:12px; font-weight:600; background:{{ s.statusBg }}; color:{{ s.statusFg }};">{{ s.statusLabel }}</span></div>
+              <div style="display:flex; gap:8px;">
+                <button onClick="{{ s.onEdit }}" style="padding:5px 12px; background:#EAF1FF; color:#2E6FF2; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Sửa</button>
+                <button onClick="{{ s.onToggle }}" style="padding:5px 12px; background:{{ s.toggleBg }}; color:{{ s.toggleFg }}; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">{{ s.toggleLabel }}</button>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- PHÒNG BAN -->
+      <sc-if value="{{ isSubPb }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px; margin-bottom:18px;">
+          <div style="font-size:15.5px; font-weight:700; margin-bottom:16px;">{{ deptFormTitle }}</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Tên phòng ban</div>
+              <input type="text" value="{{ deptForm.name }}" onChange="{{ setDeptName }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Mô tả</div>
+              <input type="text" value="{{ deptForm.desc }}" onChange="{{ setDeptDesc }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <sc-if value="{{ deptEditing }}"><button onClick="{{ cancelDeptEdit }}" style="padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Huỷ</button></sc-if>
+            <button onClick="{{ submitDept }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">{{ deptSubmitLabel }}</button>
+          </div>
+        </div>
+
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:1.4fr 1.8fr 0.8fr 1fr 1.2fr; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Tên</div><div>Mô tả</div><div>Số NV</div><div>Trạng thái</div><div>Thao tác</div>
+          </div>
+          <sc-for list="{{ departmentsView }}" as="d" hint-placeholder-count="5">
+            <div style="display:grid; grid-template-columns:1.4fr 1.8fr 0.8fr 1fr 1.2fr; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="font-weight:600;">{{ d.name }}</div>
+              <div style="color:#4B5563;">{{ d.desc }}</div>
+              <div style="color:#4B5563;">{{ d.count }}</div>
+              <div><span style="padding:3px 10px; border-radius:100px; font-size:12px; font-weight:600; background:{{ d.statusBg }}; color:{{ d.statusFg }};">{{ d.statusLabel }}</span></div>
+              <div style="display:flex; gap:8px;">
+                <button onClick="{{ d.onEdit }}" style="padding:5px 12px; background:#EAF1FF; color:#2E6FF2; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Sửa</button>
+                <button onClick="{{ d.onToggle }}" style="padding:5px 12px; background:{{ d.toggleBg }}; color:{{ d.toggleFg }}; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">{{ d.toggleLabel }}</button>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- CƠ SỞ -->
+      <sc-if value="{{ isSubCoSo }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px; margin-bottom:18px;">
+          <div style="font-size:15.5px; font-weight:700; margin-bottom:16px;">{{ baseFormTitle }}</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:14px;">
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Tên cơ sở</div>
+              <input type="text" value="{{ baseForm.name }}" onChange="{{ setBaseName }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Địa chỉ</div>
+              <input type="text" value="{{ baseForm.address }}" onChange="{{ setBaseAddress }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Vĩ độ (lat)</div>
+              <input type="text" value="{{ baseForm.lat }}" onChange="{{ setBaseLat }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Kinh độ (lng)</div>
+              <input type="text" value="{{ baseForm.lng }}" onChange="{{ setBaseLng }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Bán kính GPS (m)</div>
+              <input type="number" value="{{ baseForm.radius }}" onChange="{{ setBaseRadius }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div style="display:flex; align-items:flex-end; padding-bottom:10px;">
+              <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                <input type="checkbox" checked="{{ baseForm.default }}" onChange="{{ toggleBaseDefault }}" />
+                Cơ sở mặc định
+              </label>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <sc-if value="{{ baseEditing }}"><button onClick="{{ cancelBaseEdit }}" style="padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Huỷ</button></sc-if>
+            <button onClick="{{ submitBase }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">{{ baseSubmitLabel }}</button>
+          </div>
+        </div>
+
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:auto;">
+          <div style="display:grid; grid-template-columns:1.3fr 1.8fr 1.4fr 0.8fr 1fr 1fr 1.2fr; min-width:1000px; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Tên</div><div>Địa chỉ</div><div>GPS</div><div>Bán kính</div><div>NV mặc định</div><div>Trạng thái</div><div>Thao tác</div>
+          </div>
+          <sc-for list="{{ basesView }}" as="b" hint-placeholder-count="3">
+            <div style="display:grid; grid-template-columns:1.3fr 1.8fr 1.4fr 0.8fr 1fr 1fr 1.2fr; min-width:1000px; padding:12px 20px; font-size:13px; border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="font-weight:600;">{{ b.name }}</div>
+              <div style="color:#4B5563;">{{ b.address }}</div>
+              <div style="color:#8A93A6; font-size:12px;">{{ b.gps }}</div>
+              <div style="color:#4B5563;">{{ b.radius }}m</div>
+              <div style="color:#4B5563;">{{ b.count }}</div>
+              <div><span style="padding:3px 10px; border-radius:100px; font-size:12px; font-weight:600; background:{{ b.statusBg }}; color:{{ b.statusFg }};">{{ b.statusLabel }}</span></div>
+              <div style="display:flex; gap:8px;">
+                <button onClick="{{ b.onEdit }}" style="padding:5px 12px; background:#EAF1FF; color:#2E6FF2; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">Sửa</button>
+                <button onClick="{{ b.onToggle }}" style="padding:5px 12px; background:{{ b.toggleBg }}; color:{{ b.toggleFg }}; border:none; border-radius:7px; font-size:12.5px; font-weight:600; cursor:pointer;">{{ b.toggleLabel }}</button>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+    </sc-if>
+
+    <!-- BÁO CÁO -->
+    <sc-if value="{{ isBaoCao }}">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;">
+        <div style="font-size:22px; font-weight:800;">Báo cáo</div>
+        <div style="display:flex; gap:10px;">
+          <button onClick="{{ exportPdf }}" style="padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Xuất PDF</button>
+          <button onClick="{{ exportExcel }}" style="padding:10px 18px; background:#16A34A; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Xuất Excel</button>
+        </div>
+      </div>
+
+      <div style="display:inline-flex; background:#EEF1F7; border-radius:10px; padding:4px; margin-bottom:20px;">
+        <div onClick="{{ bcTabTonghop }}" style="padding:8px 18px; border-radius:8px; font-size:13.5px; font-weight:600; cursor:pointer; background:{{ bcTonghopBg }}; color:{{ bcTonghopFg }};">Tổng hợp</div>
+        <div onClick="{{ bcTabOvertime }}" style="padding:8px 18px; border-radius:8px; font-size:13.5px; font-weight:600; cursor:pointer; background:{{ bcOvertimeBg }}; color:{{ bcOvertimeFg }};">Overtime</div>
+        <div onClick="{{ bcTabPhongban }}" style="padding:8px 18px; border-radius:8px; font-size:13.5px; font-weight:600; cursor:pointer; background:{{ bcPhongbanBg }}; color:{{ bcPhongbanFg }};">Theo phòng ban</div>
+      </div>
+
+      <sc-if value="{{ isBcTonghop }}">
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:18px 20px; margin-bottom:16px;">
+        <div style="font-size:12.5px; font-weight:700; color:#8A93A6; margin-bottom:10px;">BỘ LỌC · KỲ BÁO CÁO 01/06/2026 – 30/06/2026</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Phòng ban</div>
+            <select value="{{ bcDept }}" onChange="{{ setBcDept }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ departments }}" as="dep"><option value="{{ dep.id }}">{{ dep.name }}</option></sc-for>
+            </select>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Nhân viên</div>
+            <select value="{{ bcEmp }}" onChange="{{ setBcEmp }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+              <option value="all">Tất cả</option>
+              <sc-for list="{{ employees }}" as="em"><option value="{{ em.id }}">{{ em.name }}</option></sc-for>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:auto;">
+        <div style="display:grid; grid-template-columns:1.4fr 1fr 1.1fr 0.8fr 0.8fr 0.8fr 1fr 0.9fr; min-width:1000px; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Họ tên</div><div>Phòng ban</div><div>Ca</div><div>Đúng giờ</div><div>Muộn</div><div>Vắng</div><div>Chưa hoàn tất</div><div>Tổng công</div>
+        </div>
+        <sc-for list="{{ reportRows }}" as="r" hint-placeholder-count="10">
+          <div style="display:grid; grid-template-columns:1.4fr 1fr 1.1fr 0.8fr 0.8fr 0.8fr 1fr 0.9fr; min-width:1000px; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+            <div style="font-weight:600;">{{ r.name }}</div>
+            <div style="color:#4B5563;">{{ r.deptName }}</div>
+            <div style="color:#4B5563;">{{ r.shiftName }}</div>
+            <div style="color:#16A34A; font-weight:600;">{{ r.ontime }}</div>
+            <div style="color:#B45309; font-weight:600;">{{ r.late }}</div>
+            <div style="color:#DC2626; font-weight:600;">{{ r.absent }}</div>
+            <div style="color:#64748B; font-weight:600;">{{ r.incomplete }}</div>
+            <div style="font-weight:700;">{{ r.total }}</div>
+          </div>
+        </sc-for>
+      </div>
+      </sc-if>
+
+      <sc-if value="{{ isBcOvertime }}">
+        <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; overflow:hidden;">
+          <div style="display:grid; grid-template-columns:1.6fr 1fr 1.2fr 1fr 1fr; padding:12px 20px; font-size:12px; font-weight:700; color:#8A93A6; border-bottom:1px solid #EEF1F7;">
+            <div>Họ tên</div><div>Phòng ban</div><div>Ca</div><div>Số ngày OT</div><div>Tổng giờ OT</div>
+          </div>
+          <sc-for list="{{ overtimeRows }}" as="r" hint-placeholder-count="6">
+            <div style="display:grid; grid-template-columns:1.6fr 1fr 1.2fr 1fr 1fr; padding:12px 20px; font-size:13.5px; border-bottom:1px solid #F5F6FA; align-items:center;">
+              <div style="font-weight:600;">{{ r.name }}</div>
+              <div style="color:#4B5563;">{{ r.deptName }}</div>
+              <div style="color:#4B5563;">{{ r.shiftName }}</div>
+              <div style="color:#4B5563;">{{ r.days }}</div>
+              <div style="color:#B45309; font-weight:700;">{{ r.hours }}h</div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isBcPhongban }}">
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:16px;">
+          <sc-for list="{{ deptReport }}" as="d" hint-placeholder-count="5">
+            <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:18px 20px;">
+              <div style="font-weight:700; font-size:15px;">{{ d.name }}</div>
+              <div style="font-size:12px; color:#8A93A6; margin-bottom:12px;">{{ d.count }} nhân viên</div>
+              <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;"><span style="color:#16A34A;">Đúng giờ</span><strong>{{ d.ontime }}</strong></div>
+              <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;"><span style="color:#B45309;">Muộn</span><strong>{{ d.late }}</strong></div>
+              <div style="display:flex; justify-content:space-between; font-size:13px;"><span style="color:#DC2626;">Vắng</span><strong>{{ d.absent }}</strong></div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+    </sc-if>
+
+    <!-- CÀI ĐẶT -->
+    <sc-if value="{{ isCaiDat }}">
+      <div style="font-size:22px; font-weight:800; margin-bottom:18px;">Cài đặt</div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px; margin-bottom:18px;">
+        <div style="font-size:15.5px; font-weight:700; margin-bottom:16px;">Thông tin công ty</div>
+        <div style="display:flex; gap:16px; margin-bottom:16px; align-items:center;">
+          <div style="width:64px; height:64px; border-radius:12px; background:repeating-linear-gradient(45deg,#F0F2F7,#F0F2F7 6px,#F6F7FA 6px,#F6F7FA 12px); border:1px dashed #D7DEEA; display:flex; align-items:center; justify-content:center; font-size:11px; color:#8A93A6; flex-shrink:0;">Logo</div>
+          <div style="font-size:12.5px; color:#8A93A6;">Logo hiển thị trên sidebar và trang chấm công</div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Tên công ty</div>
+            <input type="text" value="{{ company.name }}" onChange="{{ setCompanyName }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Địa chỉ</div>
+            <input type="text" value="{{ company.address }}" onChange="{{ setCompanyAddress }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Latitude</div>
+            <input type="text" value="{{ company.lat }}" onChange="{{ setCompanyLat }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Longitude</div>
+            <input type="text" value="{{ company.lng }}" onChange="{{ setCompanyLng }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Bán kính GPS (m)</div>
+            <input type="number" value="{{ company.radius }}" onChange="{{ setCompanyRadius }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+        </div>
+        <button onClick="{{ saveCompany }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Lưu thay đổi</button>
+      </div>
+
+      <div style="background:#fff; border:1px solid #E7EAF2; border-radius:14px; padding:20px;">
+        <div style="font-size:15.5px; font-weight:700; margin-bottom:16px;">Lịch làm việc mặc định</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Giờ vào</div>
+            <input type="text" placeholder="HH:mm" value="{{ company.workStart }}" onChange="{{ setWorkStart }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Giờ ra</div>
+            <input type="text" placeholder="HH:mm" value="{{ company.workEnd }}" onChange="{{ setWorkEnd }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Cho phép trễ (phút)</div>
+            <input type="number" value="{{ company.lateAllow }}" onChange="{{ setLateAllow }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+        </div>
+        <div style="margin-bottom:16px;">
+          <div style="font-size:12.5px; color:#8A93A6; margin-bottom:8px;">Ngày làm việc</div>
+          <div style="display:flex; gap:8px;">
+            <sc-for list="{{ companyDaysChips }}" as="c" hint-placeholder-count="7">
+              <div onClick="{{ c.toggle }}" style="width:42px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:600; cursor:pointer; background:{{ c.bg }}; color:{{ c.fg }}; border:1px solid {{ c.border }};">{{ c.label }}</div>
+            </sc-for>
+          </div>
+        </div>
+        <button onClick="{{ saveSchedule }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Lưu thay đổi</button>
+      </div>
+    </sc-if>
+
+  </div>
+
+  <!-- EMPLOYEE MODAL -->
+  <sc-if value="{{ empModalOpen }}">
+    <div style="position:fixed; inset:0; background:rgba(21,27,41,0.45); display:flex; align-items:center; justify-content:center; z-index:50;" onClick="{{ closeEmpModal }}">
+      <div onClick="{{ stopPropagation }}" style="background:#fff; border-radius:16px; padding:24px; width:480px; max-width:92vw; max-height:88vh; overflow-y:auto; overflow-x:hidden;">
+        <div style="font-size:17px; font-weight:800; margin-bottom:18px;">{{ empModalTitle }}</div>
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; gap:14px; align-items:center;">
+            <div style="width:56px; height:56px; border-radius:50%; background:repeating-linear-gradient(45deg,#F0F2F7,#F0F2F7 5px,#F6F7FA 5px,#F6F7FA 10px); border:1px dashed #D7DEEA; display:flex; align-items:center; justify-content:center; font-size:9.5px; color:#8A93A6; text-align:center; flex-shrink:0;">Ảnh</div>
+            <div>
+              <div onClick="{{ mockUploadAvatar }}" style="font-size:12.5px; color:#2E6FF2; font-weight:600; cursor:pointer;">Tải ảnh khuôn mặt</div>
+              <div style="font-size:11.5px; color:#8A93A6; margin-top:3px;">{{ empFormAvatarNote }} · dùng cho nhận diện khuôn mặt</div>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Họ tên</div>
+            <input type="text" value="{{ empForm.name }}" onChange="{{ setEmpFormName }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Mã nhân viên (Device ID)</div>
+              <input type="text" placeholder="VD: 001" value="{{ empFormCode }}" onChange="{{ setEmpFormCode }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Số thẻ / Fingerprint ID</div>
+              <input type="text" placeholder="VD: CARD-1029" value="{{ empFormCard }}" onChange="{{ setEmpFormCard }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Phòng ban</div>
+              <select value="{{ empForm.dept }}" onChange="{{ setEmpFormDept }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+                <sc-for list="{{ departments }}" as="dep"><option value="{{ dep.id }}">{{ dep.name }}</option></sc-for>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Ca làm</div>
+              <select value="{{ empForm.shift }}" onChange="{{ setEmpFormShift }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+                <sc-for list="{{ shifts }}" as="sh"><option value="{{ sh.id }}">{{ sh.name }}</option></sc-for>
+              </select>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Cơ sở</div>
+              <select value="{{ empForm.base }}" onChange="{{ setEmpFormBase }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+                <sc-for list="{{ bases }}" as="b"><option value="{{ b.id }}">{{ b.name }}</option></sc-for>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Vai trò</div>
+              <select value="{{ empForm.role }}" onChange="{{ setEmpFormRole }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; background:#fff;">
+                <option value="EMPLOYEE">Employee</option>
+                <option value="HR">HR</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Chức danh</div>
+            <input type="text" value="{{ empForm.title }}" onChange="{{ setEmpFormTitle }}" style="width:100%; padding:9px 10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px;" />
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+            <input type="checkbox" checked="{{ empForm.remote }}" onChange="{{ toggleEmpFormRemote }}" />
+            Cho phép chấm công remote
+          </label>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:22px;">
+          <button onClick="{{ closeEmpModal }}" style="padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Huỷ</button>
+          <button onClick="{{ submitEmpForm }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Lưu</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- EXPLANATION MODAL -->
+  <sc-if value="{{ explanationModal.open }}">
+    <div style="position:fixed; inset:0; background:rgba(21,27,41,0.45); display:flex; align-items:center; justify-content:center; z-index:55;" onClick="{{ closeExplanation }}">
+      <div onClick="{{ stopPropagation }}" style="background:#fff; border-radius:16px; padding:24px; width:420px; max-width:92vw;">
+        <div style="font-size:16px; font-weight:800; margin-bottom:6px;">Giải trình chấm công</div>
+        <div style="font-size:13px; color:#8A93A6; margin-bottom:16px;">{{ explanationModal.name }} · ngày {{ explanationModal.day }}/06/2026 · trạng thái {{ explanationModal.code }}</div>
+        <sc-if value="{{ explanationIsPending }}">
+          <div style="background:#FEF9C3; color:#B45309; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:14px;">Chờ HR/Director duyệt</div>
+        </sc-if>
+        <div style="font-size:12.5px; color:#8A93A6; margin-bottom:6px;">Lý do</div>
+        <textarea value="{{ explanationModal.reason }}" onChange="{{ setExplanationReason }}" placeholder="VD: Xin nghỉ phép có báo trước, quên chấm công..." style="width:100%; min-height:80px; padding:10px; border:1px solid #E1E5EE; border-radius:8px; font-size:13.5px; resize:vertical;"></textarea>
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+          <button onClick="{{ closeExplanation }}" style="padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Đóng</button>
+          <sc-if value="{{ explanationIsPending }}">
+            <button onClick="{{ rejectExplanation }}" style="padding:10px 18px; background:#FEE9E9; color:#DC2626; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Từ chối</button>
+            <button onClick="{{ approveExplanation }}" style="padding:10px 20px; background:#16A34A; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Duyệt (HR)</button>
+          </sc-if>
+          <sc-if value="{{ explanationIsNone }}"><button onClick="{{ submitExplanation }}" style="padding:10px 20px; background:#2E6FF2; color:#fff; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Nộp giải trình</button></sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- GPS MODAL -->
+  <sc-if value="{{ gpsModal.open }}">
+    <div style="position:fixed; inset:0; background:rgba(21,27,41,0.45); display:flex; align-items:center; justify-content:center; z-index:55;" onClick="{{ closeGps }}">
+      <div onClick="{{ stopPropagation }}" style="background:#fff; border-radius:16px; padding:24px; width:380px; max-width:92vw;">
+        <div style="font-size:16px; font-weight:800; margin-bottom:4px;">Vị trí chấm công remote</div>
+        <div style="font-size:13px; color:#8A93A6; margin-bottom:14px;">{{ gpsModal.name }}</div>
+        <div style="height:160px; border-radius:12px; background:repeating-linear-gradient(45deg,#EAF1FF,#EAF1FF 10px,#F3F7FF 10px,#F3F7FF 20px); border:1px dashed #C9D9FA; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:6px; margin-bottom:14px;">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 22s7-7.5 7-13a7 7 0 10-14 0c0 5.5 7 13 7 13z" stroke="#2E6FF2" stroke-width="1.8"></path><circle cx="12" cy="9" r="2.5" stroke="#2E6FF2" stroke-width="1.8"></circle></svg>
+          <div style="font-size:11.5px; color:#5B6B9C; font-weight:600;">bản đồ vị trí (demo)</div>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:13px; color:#4B5563;">
+          <div>Latitude: <strong>{{ gpsModal.lat }}</strong></div>
+          <div>Longitude: <strong>{{ gpsModal.lng }}</strong></div>
+        </div>
+        <button onClick="{{ closeGps }}" style="width:100%; margin-top:18px; padding:10px 18px; background:#F0F2F7; color:#4B5563; border:none; border-radius:8px; font-weight:600; font-size:13.5px; cursor:pointer;">Đóng</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- TOAST -->
+  <sc-if value="{{ toastVisible }}">
+    <div style="position:fixed; bottom:26px; left:50%; transform:translateX(-50%); background:#151B29; color:#fff; padding:12px 22px; border-radius:10px; font-size:13.5px; font-weight:600; z-index:60; box-shadow:0 8px 24px rgba(0,0,0,0.2);">{{ toastMsg }}</div>
+  </sc-if>
+
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const DEPARTMENTS = [
+  { id: 'sale', name: 'Sale', desc: 'Kinh doanh & bán hàng', status: 'active' },
+  { id: 'it', name: 'IT', desc: 'Kỹ thuật & phát triển sản phẩm', status: 'active' },
+  { id: 'marketing', name: 'Marketing', desc: 'Truyền thông & thương hiệu', status: 'active' },
+  { id: 'nhansu', name: 'Nhân sự', desc: 'Tuyển dụng & vận hành nhân sự', status: 'active' },
+  { id: 'giaoduc', name: 'Giáo dục', desc: 'Đào tạo & nội dung học tập', status: 'active' },
+];
+
+const SHIFTS = [
+  { id: 's1', name: 'Ca hành chính', start: '08:30', end: '18:30', late: 10, days: ['T2','T3','T4','T5','T6'], default: true, status: 'active' },
+  { id: 's2', name: 'Ca sáng', start: '08:30', end: '12:00', late: 10, days: ['T2','T3','T4','T5','T6','T7'], default: false, status: 'active' },
+  { id: 's3', name: 'Ca chiều', start: '13:30', end: '18:30', late: 10, days: ['T2','T3','T4','T5','T6','T7'], default: false, status: 'active' },
+  { id: 's4', name: 'Ca tối', start: '20:00', end: '08:00', late: 10, days: ['T2','T3','T4','T5','T6'], default: false, status: 'active' },
+];
+
+const BASES = [
+  { id: 'b1', name: 'Trụ sở Fuwa Hà Nội', address: 'Khu công nghệ Fuwa, Cầu Giấy, Hà Nội', lat: '21.0284826', lng: '105.7208553', radius: 50, default: true, status: 'active' },
+  { id: 'b2', name: 'VP Fuwa Hồ Chí Minh', address: '123 Nguyễn Huệ, Quận 1, TP.HCM', lat: '10.7756622', lng: '106.7018472', radius: 100, default: false, status: 'active' },
+  { id: 'b3', name: 'VP Fuwa Đà Nẵng', address: '45 Lê Duẩn, Hải Châu, Đà Nẵng', lat: '16.0678249', lng: '108.2208317', radius: 80, default: false, status: 'inactive' },
+];
+
+const EMPLOYEES = [
+  { id: 'e1', name: 'Hoàng Nguyên', dept: null, shift: null, base: 'b1', remote: true, title: 'Giám đốc điều hành', role: 'DIRECTOR' },
+  { id: 'e2', name: 'Trần Thị Hương', dept: 'nhansu', shift: 's1', base: 'b1', remote: false, title: 'Trưởng phòng Nhân sự', role: 'HR' },
+  { id: 'e3', name: 'Lê Minh Cường', dept: 'sale', shift: 's2', base: 'b1', remote: false, title: 'Trưởng nhóm Sales', role: 'EMPLOYEE' },
+  { id: 'e4', name: 'Lý Thị Kim', dept: 'sale', shift: 's3', base: 'b1', remote: false, title: 'Chuyên viên CSKH', role: 'EMPLOYEE' },
+  { id: 'e5', name: 'Nguyễn Văn An', dept: 'sale', shift: 's1', base: 'b2', remote: false, title: 'Chuyên viên Kinh doanh', role: 'EMPLOYEE' },
+  { id: 'e6', name: 'Hoàng Văn Em', dept: 'it', shift: 's3', base: 'b1', remote: false, title: 'Backend Developer', role: 'EMPLOYEE' },
+  { id: 'e7', name: 'Vũ Thị Phương', dept: 'it', shift: 's1', base: 'b1', remote: false, title: 'Frontend Developer', role: 'EMPLOYEE' },
+  { id: 'e8', name: 'Đặng Quốc Giang', dept: 'it', shift: 's4', base: 'b1', remote: false, title: 'DevOps Engineer', role: 'EMPLOYEE' },
+  { id: 'e9', name: 'Nguyễn Huy', dept: 'it', shift: 's1', base: 'b2', remote: true, title: 'Tech Lead', role: 'EMPLOYEE' },
+  { id: 'e10', name: 'Phạm Thu Dung', dept: 'marketing', shift: 's1', base: 'b1', remote: false, title: 'Chuyên viên Marketing', role: 'EMPLOYEE' },
+  { id: 'e11', name: 'Trần Thị Bình', dept: 'marketing', shift: 's1', base: 'b2', remote: false, title: 'Truyền thông nội bộ', role: 'EMPLOYEE' },
+  { id: 'e12', name: 'Quỳnh Anh', dept: 'marketing', shift: 's1', base: 'b1', remote: true, title: 'Content Creator', role: 'EMPLOYEE' },
+  { id: 'e13', name: 'Bùi Thị Hoa', dept: 'giaoduc', shift: 's2', base: 'b1', remote: false, title: 'Giáo viên đào tạo', role: 'EMPLOYEE' },
+  { id: 'e14', name: 'Ngô Văn Ích', dept: 'giaoduc', shift: 's1', base: 'b2', remote: true, title: 'Content Creator', role: 'EMPLOYEE' },
+];
+
+const ATTENDANCE_TODAY = [
+  { id: 'e1', checkin: '08:20', checkout: '18:25', status: 'ontime', type: 'Remote' },
+  { id: 'e2', checkin: '08:32', checkout: '18:31', status: 'late', type: 'Onsite' },
+  { id: 'e3', checkin: '08:31', checkout: '12:05', status: 'ontime', type: 'Onsite' },
+  { id: 'e4', checkin: '13:35', checkout: '18:40', status: 'late', type: 'Onsite' },
+  { id: 'e5', checkin: '08:29', checkout: '18:33', status: 'ontime', type: 'Onsite' },
+  { id: 'e6', checkin: '13:28', checkout: '18:31', status: 'ontime', type: 'Onsite' },
+  { id: 'e7', checkin: '08:41', checkout: '18:40', status: 'late', type: 'Onsite' },
+  { id: 'e8', checkin: '20:05', checkout: '08:10', status: 'late', type: 'Onsite' },
+  { id: 'e9', checkin: '08:36', checkout: '18:29', status: 'late', type: 'Remote' },
+  { id: 'e10', checkin: '08:43', checkout: '18:35', status: 'late', type: 'Onsite' },
+  { id: 'e11', checkin: '08:42', checkout: '18:11', status: 'late', type: 'Onsite' },
+  { id: 'e12', checkin: '08:38', checkout: '18:20', status: 'late', type: 'Remote' },
+  { id: 'e13', checkin: '08:40', checkout: '12:17', status: 'ontime', type: 'Onsite' },
+  { id: 'e14', checkin: '08:39', checkout: '18:48', status: 'ontime', type: 'Remote' },
+];
+
+const STATUS_META = {
+  ontime: { code: 'ĐG', label: 'Đúng giờ', bg: '#DCFCE7', fg: '#16A34A' },
+  late: { code: 'M', label: 'Muộn', bg: '#FEF9C3', fg: '#B45309' },
+  absent: { code: 'V', label: 'Vắng', bg: '#FEE2E2', fg: '#DC2626' },
+  incomplete: { code: '!', label: 'Chưa hoàn tất', bg: '#F1F5F9', fg: '#64748B' },
+  manual: { code: 'T', label: 'Chấm tay', bg: '#DBEAFE', fg: '#2563EB' },
+  off: { code: '-', label: 'Nghỉ', bg: 'transparent', fg: '#CBD5E1' },
+};
+
+const WEEKDAY_CODES = ['T2','T3','T4','T5','T6','T7','CN'];
+const DAY_CHIP_LABELS = ['T2','T3','T4','T5','T6','T7','CN'];
+
+function seededRand(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) { h = (h * 31 + str.charCodeAt(i)) >>> 0; }
+  return (h % 1000) / 1000;
+}
+
+function statusFromRand(r) {
+  if (r < 0.62) return 'ontime';
+  if (r < 0.80) return 'late';
+  if (r < 0.90) return 'absent';
+  if (r < 0.96) return 'incomplete';
+  return 'manual';
+}
+
+function initials(name) {
+  const parts = name.trim().split(' ');
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function emptyShiftForm() {
+  return { id: null, name: '', start: '08:00', end: '17:00', late: 10, days: ['T2','T3','T4','T5','T6'], default: false, status: 'active' };
+}
+function emptyDeptForm() {
+  return { id: null, name: '', desc: '', status: 'active' };
+}
+function emptyBaseForm() {
+  return { id: null, name: '', address: '', lat: '', lng: '', radius: 50, default: false, status: 'active' };
+}
+function emptyEmpForm() {
+  return { id: null, name: '', employeeCode: '', cardId: '', avatarNote: 'Chưa có ảnh', dept: DEPARTMENTS[0].id, shift: SHIFTS[0].id, base: BASES[0].id, remote: false, title: '', role: 'EMPLOYEE' };
+}
+
+const DEVICE_TYPES = ['Attendance Machine', 'Face Camera', 'QR Scanner', 'RFID', 'Barrier', 'AI Camera', 'ANPR', 'PLC'];
+
+const DEVICES = [
+  { id: 'dv1', name: 'ZKT-Main', type: 'Attendance Machine', ip: '192.168.1.20', port: '4370', status: 'online', firmware: '2.3.1', lastSync: '10/06/2026 08:15' },
+  { id: 'dv2', name: 'ZKT-Gate', type: 'Face Camera', ip: '192.168.1.21', port: '4370', status: 'offline', firmware: '2.1.0', lastSync: '09/06/2026 18:40' },
+  { id: 'dv3', name: 'SenseFace-01', type: 'AI Camera', ip: '192.168.1.22', port: '8000', status: 'online', firmware: '3.0.2', lastSync: '10/06/2026 09:15' },
+];
+
+const DEVICE_LOGS = [
+  { time: '09:10', employee: 'Employee #001', event: 'Face Success', device: 'ZKT-Main', ok: true },
+  { time: '09:11', employee: 'Employee #020', event: 'Card Swipe', device: 'ZKT-Gate', ok: true },
+  { time: '09:15', employee: '—', event: 'Unknown Face', device: 'SenseFace-01', ok: false },
+  { time: '09:24', employee: 'Employee #007', event: 'Face Success', device: 'ZKT-Main', ok: true },
+];
+
+const DEVICE_HEALTH = {
+  dv1: { camera: 98, memory: 65, cpu: 20, temp: 42 },
+  dv2: { camera: 0, memory: 40, cpu: 5, temp: 30 },
+  dv3: { camera: 96, memory: 58, cpu: 33, temp: 45 },
+};
+
+function emptyDeviceForm() {
+  return { id: null, name: '', type: DEVICE_TYPES[0], ip: '', port: '4370' };
+}
+
+class Component extends DCLogic {
+  state = {
+    tab: 'tongquan',
+    subTab: 'calam',
+    monthLabel: '06/2026',
+
+    departments: DEPARTMENTS.map(d => ({ ...d })),
+    shifts: SHIFTS.map(s => ({ ...s, days: [...s.days] })),
+    bases: BASES.map(b => ({ ...b })),
+    employees: EMPLOYEES.map(e => ({ ...e })),
+    attendanceToday: ATTENDANCE_TODAY.map(a => ({ ...a })),
+
+    lcDept: 'all', lcShift: 'all', lcEmp: 'all',
+    ccDate: '2026-06-10', ccDept: 'all', ccShift: 'all', ccStatus: 'all',
+    empSearch: '', empDept: 'all', empShift: 'all', empRole: 'all',
+    bcDept: 'all', bcEmp: 'all',
+
+    shiftForm: emptyShiftForm(),
+    deptForm: emptyDeptForm(),
+    baseForm: emptyBaseForm(),
+
+    empModalOpen: false,
+    empModalMode: 'add',
+    empForm: emptyEmpForm(),
+
+    devices: DEVICES.map(d => ({ ...d })),
+    deviceLogs: DEVICE_LOGS.map(l => ({ ...l })),
+    deviceTab: 'list',
+    deviceForm: emptyDeviceForm(),
+    healthDeviceId: 'dv1',
+
+    baocaoSubTab: 'tonghop',
+
+    explanations: {},
+    explanationModal: { open: false, key: null, name: '', day: null, code: '' },
+
+    gpsModal: { open: false, name: '', lat: '', lng: '' },
+
+    notifOpen: false,
+
+    toastMsg: '',
+    toastVisible: false,
+  };
+
+  showToast(msg) {
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    this.setState({ toastMsg: msg, toastVisible: true });
+    this._toastTimer = setTimeout(() => this.setState({ toastVisible: false }), 2200);
+  }
+
+  getDept(id) { return this.state.departments.find(d => d.id === id); }
+  getShift(id) { return this.state.shifts.find(s => s.id === id); }
+  getBase(id) { return this.state.bases.find(b => b.id === id); }
+
+  buildCalendarMatrix() {
+    const days = 30;
+    return this.state.employees.map(emp => {
+      const shift = emp.shift ? this.getShift(emp.shift) : { days: ['T2','T3','T4','T5','T6'] };
+      const cells = [];
+      for (let day = 1; day <= days; day++) {
+        const wd = WEEKDAY_CODES[(day - 1) % 7];
+        let key = 'off';
+        if (shift.days.includes(wd)) {
+          const r = seededRand(emp.id + '-' + day);
+          key = statusFromRand(r);
+        }
+        const meta = STATUS_META[key];
+        cells.push({ day, code: meta.code, bg: meta.bg, fg: meta.fg, key });
+      }
+      return { empId: emp.id, cells };
+    });
+  }
+
+  componentDidMount() {
+    this._calendarMatrix = this.buildCalendarMatrix();
+  }
+
+  navTo = (tab) => () => this.setState({ tab });
+  goToChamCong = () => this.setState({ tab: 'chamcong' });
+  handleLogout = () => this.showToast('Demo: chức năng đăng xuất');
+  stopPropagation = (e) => e.stopPropagation();
+
+  shiftMonth = () => this.showToast('Demo: chỉ hỗ trợ dữ liệu tháng 06/2026');
+
+  setLcDept = (e) => this.setState({ lcDept: e.target.value });
+  setLcShift = (e) => this.setState({ lcShift: e.target.value });
+  setLcEmp = (e) => this.setState({ lcEmp: e.target.value });
+
+  setCcDate = (e) => this.setState({ ccDate: e.target.value });
+  setCcDept = (e) => this.setState({ ccDept: e.target.value });
+  setCcShift = (e) => this.setState({ ccShift: e.target.value });
+  setCcStatus = (e) => this.setState({ ccStatus: e.target.value });
+  applyCcFilter = () => this.showToast('Đã lọc dữ liệu chấm công');
+
+  setEmpSearch = (e) => this.setState({ empSearch: e.target.value });
+  setEmpDept = (e) => this.setState({ empDept: e.target.value });
+  setEmpShift = (e) => this.setState({ empShift: e.target.value });
+  setEmpRole = (e) => this.setState({ empRole: e.target.value });
+
+  setBcDept = (e) => this.setState({ bcDept: e.target.value });
+  setBcEmp = (e) => this.setState({ bcEmp: e.target.value });
+
+  setSubCa = () => this.setState({ subTab: 'calam' });
+  setSubPb = () => this.setState({ subTab: 'phongban' });
+  setSubCoSo = () => this.setState({ subTab: 'coso' });
+
+  // ---- Shift form ----
+  setShiftName = (e) => this.setState({ shiftForm: { ...this.state.shiftForm, name: e.target.value } });
+  setShiftStart = (e) => this.setState({ shiftForm: { ...this.state.shiftForm, start: e.target.value } });
+  setShiftEnd = (e) => this.setState({ shiftForm: { ...this.state.shiftForm, end: e.target.value } });
+  setShiftLate = (e) => this.setState({ shiftForm: { ...this.state.shiftForm, late: Number(e.target.value) || 0 } });
+  toggleShiftDefault = () => this.setState({ shiftForm: { ...this.state.shiftForm, default: !this.state.shiftForm.default } });
+  toggleShiftDay = (day) => () => {
+    const days = this.state.shiftForm.days.includes(day)
+      ? this.state.shiftForm.days.filter(d => d !== day)
+      : [...this.state.shiftForm.days, day];
+    this.setState({ shiftForm: { ...this.state.shiftForm, days } });
+  };
+  editShift = (id) => () => {
+    const s = this.getShift(id);
+    this.setState({ shiftForm: { ...s, days: [...s.days] } });
+  };
+  cancelShiftEdit = () => this.setState({ shiftForm: emptyShiftForm() });
+  toggleShiftStatus = (id) => () => {
+    const shifts = this.state.shifts.map(s => s.id === id ? { ...s, status: s.status === 'active' ? 'inactive' : 'active' } : s);
+    this.setState({ shifts });
+    this.showToast('Đã cập nhật trạng thái ca làm');
+  };
+  submitShift = () => {
+    const f = this.state.shiftForm;
+    if (!f.name.trim()) { this.showToast('Vui lòng nhập tên ca'); return; }
+    let shifts = [...this.state.shifts];
+    if (f.default) shifts = shifts.map(s => ({ ...s, default: false }));
+    if (f.id) {
+      shifts = shifts.map(s => s.id === f.id ? { ...f } : s);
+    } else {
+      shifts.push({ ...f, id: 's' + Date.now(), status: 'active' });
+    }
+    this.setState({ shifts, shiftForm: emptyShiftForm() });
+    this.showToast(f.id ? 'Đã lưu thay đổi ca làm' : 'Đã tạo ca làm mới');
+  };
+
+  // ---- Dept form ----
+  setDeptName = (e) => this.setState({ deptForm: { ...this.state.deptForm, name: e.target.value } });
+  setDeptDesc = (e) => this.setState({ deptForm: { ...this.state.deptForm, desc: e.target.value } });
+  editDept = (id) => () => this.setState({ deptForm: { ...this.getDept(id) } });
+  cancelDeptEdit = () => this.setState({ deptForm: emptyDeptForm() });
+  toggleDeptStatus = (id) => () => {
+    const departments = this.state.departments.map(d => d.id === id ? { ...d, status: d.status === 'active' ? 'inactive' : 'active' } : d);
+    this.setState({ departments });
+    this.showToast('Đã cập nhật trạng thái phòng ban');
+  };
+  submitDept = () => {
+    const f = this.state.deptForm;
+    if (!f.name.trim()) { this.showToast('Vui lòng nhập tên phòng ban'); return; }
+    let departments = [...this.state.departments];
+    if (f.id) {
+      departments = departments.map(d => d.id === f.id ? { ...f } : d);
+    } else {
+      departments.push({ ...f, id: 'd' + Date.now(), status: 'active' });
+    }
+    this.setState({ departments, deptForm: emptyDeptForm() });
+    this.showToast(f.id ? 'Đã lưu thay đổi phòng ban' : 'Đã tạo phòng ban mới');
+  };
+
+  // ---- Base form ----
+  setBaseName = (e) => this.setState({ baseForm: { ...this.state.baseForm, name: e.target.value } });
+  setBaseAddress = (e) => this.setState({ baseForm: { ...this.state.baseForm, address: e.target.value } });
+  setBaseLat = (e) => this.setState({ baseForm: { ...this.state.baseForm, lat: e.target.value } });
+  setBaseLng = (e) => this.setState({ baseForm: { ...this.state.baseForm, lng: e.target.value } });
+  setBaseRadius = (e) => this.setState({ baseForm: { ...this.state.baseForm, radius: Number(e.target.value) || 0 } });
+  toggleBaseDefault = () => this.setState({ baseForm: { ...this.state.baseForm, default: !this.state.baseForm.default } });
+  editBase = (id) => () => this.setState({ baseForm: { ...this.getBase(id) } });
+  cancelBaseEdit = () => this.setState({ baseForm: emptyBaseForm() });
+  toggleBaseStatus = (id) => () => {
+    const bases = this.state.bases.map(b => b.id === id ? { ...b, status: b.status === 'active' ? 'inactive' : 'active' } : b);
+    this.setState({ bases });
+    this.showToast('Đã cập nhật trạng thái cơ sở');
+  };
+  submitBase = () => {
+    const f = this.state.baseForm;
+    if (!f.name.trim()) { this.showToast('Vui lòng nhập tên cơ sở'); return; }
+    let bases = [...this.state.bases];
+    if (f.default) bases = bases.map(b => ({ ...b, default: false }));
+    if (f.id) {
+      bases = bases.map(b => b.id === f.id ? { ...f } : b);
+    } else {
+      bases.push({ ...f, id: 'b' + Date.now(), status: 'active' });
+    }
+    this.setState({ bases, baseForm: emptyBaseForm() });
+    this.showToast(f.id ? 'Đã lưu thay đổi cơ sở' : 'Đã tạo cơ sở mới');
+  };
+
+  // ---- Employee modal ----
+  openAddEmployee = () => this.setState({ empModalOpen: true, empModalMode: 'add', empForm: emptyEmpForm() });
+  editEmployee = (id) => () => {
+    const emp = this.state.employees.find(e => e.id === id);
+    this.setState({ empModalOpen: true, empModalMode: 'edit', empForm: { ...emp, dept: emp.dept || DEPARTMENTS[0].id, shift: emp.shift || SHIFTS[0].id } });
+  };
+  closeEmpModal = () => this.setState({ empModalOpen: false });
+  deleteEmployee = (id) => () => {
+    if (!window.confirm('Xoá nhân viên này?')) return;
+    this.setState({ employees: this.state.employees.filter(e => e.id !== id) });
+    this.showToast('Đã xoá nhân viên');
+  };
+  setEmpFormName = (e) => this.setState({ empForm: { ...this.state.empForm, name: e.target.value } });
+  setEmpFormDept = (e) => this.setState({ empForm: { ...this.state.empForm, dept: e.target.value } });
+  setEmpFormShift = (e) => this.setState({ empForm: { ...this.state.empForm, shift: e.target.value } });
+  setEmpFormBase = (e) => this.setState({ empForm: { ...this.state.empForm, base: e.target.value } });
+  setEmpFormRole = (e) => this.setState({ empForm: { ...this.state.empForm, role: e.target.value } });
+  setEmpFormTitle = (e) => this.setState({ empForm: { ...this.state.empForm, title: e.target.value } });
+  toggleEmpFormRemote = () => this.setState({ empForm: { ...this.state.empForm, remote: !this.state.empForm.remote } });
+  submitEmpForm = () => {
+    const f = this.state.empForm;
+    if (!f.name.trim()) { this.showToast('Vui lòng nhập họ tên'); return; }
+    let employees = [...this.state.employees];
+    if (f.id) {
+      employees = employees.map(e => e.id === f.id ? { ...f } : e);
+    } else {
+      employees.push({ ...f, id: 'e' + Date.now() });
+    }
+    this.setState({ employees, empModalOpen: false });
+    this.showToast(f.id ? 'Đã cập nhật nhân viên' : 'Đã thêm nhân viên mới');
+  };
+  setEmpFormCode = (e) => this.setState({ empForm: { ...this.state.empForm, employeeCode: e.target.value } });
+  setEmpFormCard = (e) => this.setState({ empForm: { ...this.state.empForm, cardId: e.target.value } });
+  mockUploadAvatar = () => this.setState({ empForm: { ...this.state.empForm, avatarNote: 'Đã tải ảnh (demo)' } });
+
+  // ---- Devices ----
+  setDeviceTab = (tab) => () => this.setState({ deviceTab: tab });
+  setHealthDevice = (e) => this.setState({ healthDeviceId: e.target.value });
+  setDeviceFormName = (e) => this.setState({ deviceForm: { ...this.state.deviceForm, name: e.target.value } });
+  setDeviceFormType = (e) => this.setState({ deviceForm: { ...this.state.deviceForm, type: e.target.value } });
+  setDeviceFormIp = (e) => this.setState({ deviceForm: { ...this.state.deviceForm, ip: e.target.value } });
+  setDeviceFormPort = (e) => this.setState({ deviceForm: { ...this.state.deviceForm, port: e.target.value } });
+  editDevice = (id) => () => this.setState({ deviceForm: { ...this.state.devices.find(d => d.id === id) } });
+  cancelDeviceEdit = () => this.setState({ deviceForm: emptyDeviceForm() });
+  submitDevice = () => {
+    const f = this.state.deviceForm;
+    if (!f.name.trim() || !f.ip.trim()) { this.showToast('Vui lòng nhập tên và IP thiết bị'); return; }
+    let devices = [...this.state.devices];
+    if (f.id) {
+      devices = devices.map(d => d.id === f.id ? { ...d, ...f } : d);
+    } else {
+      devices.push({ ...f, id: 'dv' + Date.now(), status: 'offline', firmware: '1.0.0', lastSync: '—' });
+    }
+    this.setState({ devices, deviceForm: emptyDeviceForm() });
+    this.showToast(f.id ? 'Đã lưu thiết bị' : 'Đã thêm thiết bị mới');
+  };
+  syncDevice = (id) => () => {
+    const now = '10/06/2026 ' + new Date().toTimeString().slice(0, 5);
+    const devices = this.state.devices.map(d => d.id === id ? { ...d, status: 'online', lastSync: now } : d);
+    this.setState({ devices });
+    this.showToast('Đã đồng bộ thiết bị');
+  };
+  deleteDevice = (id) => () => {
+    if (!window.confirm('Xoá thiết bị này?')) return;
+    this.setState({ devices: this.state.devices.filter(d => d.id !== id) });
+    this.showToast('Đã xoá thiết bị');
+  };
+  runSyncAction = (label) => () => this.showToast('Đã chạy: ' + label + ' (demo)');
+
+  // ---- Explanations ----
+  openExplanation = (key, name, day, code) => () => {
+    const existing = this.state.explanations[key] || { status: 'none', reason: '' };
+    this.setState({ explanationModal: { open: true, key, name, day, code, reason: existing.reason, status: existing.status } });
+  };
+  closeExplanation = () => this.setState({ explanationModal: { open: false, key: null, name: '', day: null, code: '' } });
+  setExplanationReason = (e) => this.setState({ explanationModal: { ...this.state.explanationModal, reason: e.target.value } });
+  submitExplanation = () => {
+    const m = this.state.explanationModal;
+    if (!m.reason.trim()) { this.showToast('Vui lòng nhập lý do'); return; }
+    const explanations = { ...this.state.explanations, [m.key]: { status: 'pending', reason: m.reason } };
+    this.setState({ explanations, explanationModal: { ...m, status: 'pending' } });
+    this.showToast('Đã nộp giải trình, chờ HR duyệt');
+  };
+  decideExplanation = (decision) => () => {
+    const m = this.state.explanationModal;
+    const explanations = { ...this.state.explanations, [m.key]: { status: decision, reason: m.reason } };
+    this.setState({ explanations, explanationModal: { open: false, key: null, name: '', day: null, code: '' } });
+    this.showToast(decision === 'approved' ? 'Đã duyệt giải trình' : 'Đã từ chối giải trình');
+  };
+
+  // ---- GPS ----
+  openGps = (name, lat, lng) => () => this.setState({ gpsModal: { open: true, name, lat, lng } });
+  closeGps = () => this.setState({ gpsModal: { open: false, name: '', lat: '', lng: '' } });
+
+  // ---- Notifications ----
+  toggleNotif = () => this.setState({ notifOpen: !this.state.notifOpen });
+
+  setBaocaoSubTab = (tab) => () => this.setState({ baocaoSubTab: tab });
+  exportPdf = () => this.showToast('Đã xuất báo cáo PDF (demo)');
+
+  // ---- Company settings ----
+  setCompanyName = (e) => this.setState({ company: { ...this.state.company, name: e.target.value } });
+  setCompanyAddress = (e) => this.setState({ company: { ...this.state.company, address: e.target.value } });
+  setCompanyLat = (e) => this.setState({ company: { ...this.state.company, lat: e.target.value } });
+  setCompanyLng = (e) => this.setState({ company: { ...this.state.company, lng: e.target.value } });
+  setCompanyRadius = (e) => this.setState({ company: { ...this.state.company, radius: e.target.value } });
+  setWorkStart = (e) => this.setState({ company: { ...this.state.company, workStart: e.target.value } });
+  setWorkEnd = (e) => this.setState({ company: { ...this.state.company, workEnd: e.target.value } });
+  setLateAllow = (e) => this.setState({ company: { ...this.state.company, lateAllow: e.target.value } });
+  toggleCompanyDay = (day) => () => {
+    const days = this.state.company.workDays.includes(day)
+      ? this.state.company.workDays.filter(d => d !== day)
+      : [...this.state.company.workDays, day];
+    this.setState({ company: { ...this.state.company, workDays: days } });
+  };
+  saveCompany = () => this.showToast('Đã lưu thông tin công ty');
+  saveSchedule = () => this.showToast('Đã lưu lịch làm việc mặc định');
+
+  renderVals() {
+    const s = this.state;
+    if (!s.company) {
+      s.company = { name: 'Công ty Cổ phần Fuwa', address: 'Khu công nghệ Fuwa, Cầu Giấy, Hà Nội', lat: '21.0284826', lng: '105.7208553', radius: 50, workStart: '08:30', workEnd: '18:30', lateAllow: 10, workDays: ['T2','T3','T4','T5','T6'] };
+    }
+    if (!this._calendarMatrix) this._calendarMatrix = this.buildCalendarMatrix();
+
+    const getDeptName = (id) => id ? ((this.getDept(id) || {}).name || '—') : '—';
+    const getShiftName = (id) => id ? ((this.getShift(id) || {}).name || '—') : '—';
+    const getBaseName = (id) => id ? ((this.getBase(id) || {}).name || '—') : '—';
+
+    const navDefs = [
+      { id: 'tongquan', label: 'Tổng quan', isGrid: true },
+      { id: 'lichcong', label: 'Lịch chấm công', isCalendar: true },
+      { id: 'chamcong', label: 'Chấm công', isClock: true },
+      { id: 'nhanvien', label: 'Nhân viên', isPeople: true },
+      { id: 'thietbi', label: 'Thiết bị', isLayers: true },
+      { id: 'ca', label: 'Ca, PB & Cơ sở', isLayers: true },
+      { id: 'baocao', label: 'Báo cáo', isBars: true },
+      { id: 'caidat', label: 'Cài đặt', isGear: true },
+    ];
+    const navItems = navDefs.map(n => ({
+      ...n,
+      onClick: this.navTo(n.id),
+      bg: s.tab === n.id ? '#EAF1FF' : 'transparent',
+      color: s.tab === n.id ? '#2E6FF2' : '#4B5563',
+      weight: s.tab === n.id ? '700' : '500',
+      icon: 'grid',
+    }));
+
+    // ---- Attendance today enriched ----
+    const attendanceEnriched = s.attendanceToday.map(a => {
+      const emp = s.employees.find(e => e.id === a.id) || {};
+      const meta = STATUS_META[a.status];
+      const lat = (21.02 + seededRand(a.id + 'lat') * 0.05).toFixed(6);
+      const lng = (105.72 + seededRand(a.id + 'lng') * 0.05).toFixed(6);
+      return {
+        id: a.id,
+        name: emp.name || '—',
+        deptName: getDeptName(emp.dept),
+        shiftName: getShiftName(emp.shift),
+        checkin: a.checkin,
+        checkout: a.checkout,
+        type: a.type,
+        status: a.status,
+        statusLabel: meta.label,
+        statusBg: meta.bg,
+        statusFg: meta.fg,
+        initials: initials(emp.name || '??'),
+        deptId: emp.dept,
+        shiftId: emp.shift,
+        isRemote: a.type === 'Remote',
+        lat, lng,
+        onViewGps: this.openGps(emp.name || '—', lat, lng),
+      };
+    });
+
+    // ---- Dashboard ----
+    const total = s.employees.length;
+    const ontimeCount = attendanceEnriched.filter(a => a.status === 'ontime').length;
+    const lateCount = attendanceEnriched.filter(a => a.status === 'late').length;
+    const remoteCount = attendanceEnriched.filter(a => a.type === 'Remote').length;
+    const kpiCards = [
+      { label: 'Tổng nhân viên', value: total, sub: 'Toàn công ty', color: '#151B29' },
+      { label: 'Đúng giờ hôm nay', value: ontimeCount, sub: 'Chấm công đúng ca', color: '#16A34A' },
+      { label: 'Đi muộn hôm nay', value: lateCount, sub: 'Quá giờ cho phép trễ', color: '#B45309' },
+      { label: 'Làm remote hôm nay', value: remoteCount, sub: 'Chấm công ngoài cơ sở', color: '#2E6FF2' },
+    ];
+    const todayPreview = attendanceEnriched.slice(0, 6);
+    const deptDistribution = s.departments.map(d => {
+      const count = s.employees.filter(e => e.dept === d.id).length;
+      return { name: d.name, count, pct: total ? Math.round((count / total) * 100) : 0 };
+    });
+    const shiftSummary = s.shifts.map(sh => ({
+      name: sh.name,
+      range: sh.start + ' – ' + sh.end,
+      count: s.employees.filter(e => e.shift === sh.id).length,
+    }));
+
+    // ---- Lịch chấm công ----
+    const dayHeaders = Array.from({ length: 30 }, (_, i) => String(i + 1).padStart(2, '0'));
+    const legend = [
+      { code: 'ĐG', label: 'Đúng giờ', bg: STATUS_META.ontime.bg, fg: STATUS_META.ontime.fg },
+      { code: 'M', label: 'Muộn', bg: STATUS_META.late.bg, fg: STATUS_META.late.fg },
+      { code: 'V', label: 'Vắng', bg: STATUS_META.absent.bg, fg: STATUS_META.absent.fg },
+      { code: '!', label: 'Chưa hoàn tất', bg: STATUS_META.incomplete.bg, fg: STATUS_META.incomplete.fg },
+      { code: 'T', label: 'Chấm tay', bg: STATUS_META.manual.bg, fg: STATUS_META.manual.fg },
+    ];
+    let calendarRows = s.employees.map(emp => {
+      const row = this._calendarMatrix.find(r => r.empId === emp.id) || { cells: [] };
+      const cells = row.cells.map(c => {
+        const key = emp.id + '_' + c.day;
+        const exp = s.explanations[key];
+        const clickable = c.key === 'absent' || c.key === 'incomplete';
+        let bg = c.bg, fg = c.fg;
+        if (exp && exp.status === 'approved') { bg = STATUS_META.manual.bg; fg = STATUS_META.manual.fg; }
+        return {
+          ...c, bg, fg,
+          cursor: clickable ? 'pointer' : 'default',
+          hasFlag: !!exp,
+          onCellClick: clickable ? this.openExplanation(key, emp.name, c.day, c.code) : undefined,
+        };
+      });
+      return { empId: emp.id, name: emp.name, deptId: emp.dept, shiftId: emp.shift, deptName: getDeptName(emp.dept), shiftName: getShiftName(emp.shift), cells };
+    });
+    if (s.lcDept !== 'all') calendarRows = calendarRows.filter(r => r.deptId === s.lcDept);
+    if (s.lcShift !== 'all') calendarRows = calendarRows.filter(r => r.shiftId === s.lcShift);
+    if (s.lcEmp !== 'all') calendarRows = calendarRows.filter(r => r.empId === s.lcEmp);
+
+    // ---- Chấm công filtered ----
+    let attendanceFiltered = attendanceEnriched;
+    if (s.ccDept !== 'all') attendanceFiltered = attendanceFiltered.filter(a => a.deptId === s.ccDept);
+    if (s.ccShift !== 'all') attendanceFiltered = attendanceFiltered.filter(a => a.shiftId === s.ccShift);
+    if (s.ccStatus !== 'all') attendanceFiltered = attendanceFiltered.filter(a => a.status === s.ccStatus);
+
+    // ---- Nhân viên filtered ----
+    const roleColors = {
+      DIRECTOR: { bg: '#F3E8FF', fg: '#7E22CE' },
+      HR: { bg: '#FFF0DB', fg: '#B45309' },
+      EMPLOYEE: { bg: '#EAF1FF', fg: '#2E6FF2' },
+    };
+    let employeesFiltered = s.employees.map(em => {
+      const rc = roleColors[em.role] || roleColors.EMPLOYEE;
+      return {
+        ...em,
+        deptName: getDeptName(em.dept),
+        shiftName: getShiftName(em.shift),
+        baseName: getBaseName(em.base),
+        roleBg: rc.bg,
+        roleFg: rc.fg,
+        isDirector: em.role === 'DIRECTOR',
+        notDirector: em.role !== 'DIRECTOR',
+        notRemote: !em.remote,
+        onEdit: this.editEmployee(em.id),
+        onDelete: this.deleteEmployee(em.id),
+      };
+    });
+    if (s.empDept !== 'all') employeesFiltered = employeesFiltered.filter(e => e.dept === s.empDept);
+    if (s.empShift !== 'all') employeesFiltered = employeesFiltered.filter(e => e.shift === s.empShift);
+    if (s.empRole !== 'all') employeesFiltered = employeesFiltered.filter(e => e.role === s.empRole);
+    if (s.empSearch.trim()) {
+      const q = s.empSearch.trim().toLowerCase();
+      employeesFiltered = employeesFiltered.filter(e => e.name.toLowerCase().includes(q) || (e.title || '').toLowerCase().includes(q));
+    }
+
+    // ---- Ca / Phòng ban / Cơ sở ----
+    const shiftsView = s.shifts.map(sh => ({
+      ...sh,
+      range: sh.start + ' – ' + sh.end,
+      count: s.employees.filter(e => e.shift === sh.id).length,
+      defaultMark: sh.default ? '✓' : '—',
+      statusLabel: sh.status === 'active' ? 'Hoạt động' : 'Ngừng',
+      statusBg: sh.status === 'active' ? '#DCFCE7' : '#F1F5F9',
+      statusFg: sh.status === 'active' ? '#16A34A' : '#64748B',
+      toggleLabel: sh.status === 'active' ? 'Ngừng' : 'Kích hoạt',
+      toggleBg: sh.status === 'active' ? '#FEE9E9' : '#DCFCE7',
+      toggleFg: sh.status === 'active' ? '#DC2626' : '#16A34A',
+      onEdit: this.editShift(sh.id),
+      onToggle: this.toggleShiftStatus(sh.id),
+    }));
+
+    const departmentsView = s.departments.map(d => ({
+      ...d,
+      count: s.employees.filter(e => e.dept === d.id).length,
+      statusLabel: d.status === 'active' ? 'Hoạt động' : 'Ngừng',
+      statusBg: d.status === 'active' ? '#DCFCE7' : '#F1F5F9',
+      statusFg: d.status === 'active' ? '#16A34A' : '#64748B',
+      toggleLabel: d.status === 'active' ? 'Ngừng' : 'Kích hoạt',
+      toggleBg: d.status === 'active' ? '#FEE9E9' : '#DCFCE7',
+      toggleFg: d.status === 'active' ? '#DC2626' : '#16A34A',
+      onEdit: this.editDept(d.id),
+      onToggle: this.toggleDeptStatus(d.id),
+    }));
+
+    const basesView = s.bases.map(b => ({
+      ...b,
+      gps: b.lat + ', ' + b.lng,
+      count: s.employees.filter(e => e.base === b.id).length,
+      statusLabel: b.status === 'active' ? 'Hoạt động' : 'Ngừng',
+      statusBg: b.status === 'active' ? '#DCFCE7' : '#F1F5F9',
+      statusFg: b.status === 'active' ? '#16A34A' : '#64748B',
+      toggleLabel: b.status === 'active' ? 'Ngừng' : 'Kích hoạt',
+      toggleBg: b.status === 'active' ? '#FEE9E9' : '#DCFCE7',
+      toggleFg: b.status === 'active' ? '#DC2626' : '#16A34A',
+      onEdit: this.editBase(b.id),
+      onToggle: this.toggleBaseStatus(b.id),
+    }));
+
+    const shiftDaysChips = DAY_CHIP_LABELS.map(d => {
+      const active = s.shiftForm.days.includes(d);
+      return { label: d, toggle: this.toggleShiftDay(d), bg: active ? '#2E6FF2' : '#fff', fg: active ? '#fff' : '#4B5563', border: active ? '#2E6FF2' : '#E1E5EE' };
+    });
+    const companyDaysChips = DAY_CHIP_LABELS.map(d => {
+      const active = s.company.workDays.includes(d);
+      return { label: d, toggle: this.toggleCompanyDay(d), bg: active ? '#2E6FF2' : '#fff', fg: active ? '#fff' : '#4B5563', border: active ? '#2E6FF2' : '#E1E5EE' };
+    });
+
+    // ---- Báo cáo ----
+    let reportRows = s.employees.map(emp => {
+      const row = this._calendarMatrix.find(r => r.empId === emp.id) || { cells: [] };
+      const counts = { ontime: 0, late: 0, absent: 0, incomplete: 0, manual: 0 };
+      row.cells.forEach(c => { if (counts[c.key] !== undefined) counts[c.key]++; });
+      return {
+        empId: emp.id,
+        deptId: emp.dept,
+        name: emp.name,
+        deptName: getDeptName(emp.dept),
+        shiftName: getShiftName(emp.shift),
+        ontime: counts.ontime,
+        late: counts.late,
+        absent: counts.absent,
+        incomplete: counts.incomplete,
+        total: counts.ontime + counts.late + counts.manual,
+      };
+    });
+    if (s.bcDept !== 'all') reportRows = reportRows.filter(r => r.deptId === s.bcDept);
+    if (s.bcEmp !== 'all') reportRows = reportRows.filter(r => r.empId === s.bcEmp);
+
+    // ---- Overtime report (mock: hours beyond shift end, deterministic) ----
+    const overtimeRows = s.employees.filter(e => e.shift).map(emp => {
+      const r = seededRand(emp.id + '-ot');
+      const hours = Math.round(r * 12 * 10) / 10;
+      return { empId: emp.id, name: emp.name, deptName: getDeptName(emp.dept), shiftName: getShiftName(emp.shift), hours, days: Math.max(1, Math.round(hours / 1.5)) };
+    }).filter(r => r.hours > 2).sort((a, b) => b.hours - a.hours);
+
+    // ---- Theo phòng ban report ----
+    const deptReport = s.departments.map(d => {
+      const rows = reportRows.filter(r => r.deptId === d.id) || [];
+      const emps = s.employees.filter(e => e.dept === d.id);
+      const totals = emps.reduce((acc, emp) => {
+        const row = this._calendarMatrix.find(r => r.empId === emp.id) || { cells: [] };
+        row.cells.forEach(c => { if (acc[c.key] !== undefined) acc[c.key]++; });
+        return acc;
+      }, { ontime: 0, late: 0, absent: 0, incomplete: 0 });
+      return { deptId: d.id, name: d.name, count: emps.length, ...totals };
+    });
+
+    // ---- Devices ----
+    const devicesView = s.devices.map(d => ({
+      ...d,
+      statusLabel: d.status === 'online' ? '🟢 Online' : '🔴 Offline',
+      statusFg: d.status === 'online' ? '#16A34A' : '#DC2626',
+      onEdit: this.editDevice(d.id),
+      onSync: this.syncDevice(d.id),
+      onDelete: this.deleteDevice(d.id),
+    }));
+    const offlineDeviceCount = s.devices.filter(d => d.status === 'offline').length;
+    const dvActive = (cond) => ({ bg: cond ? '#fff' : 'transparent', fg: cond ? '#2E6FF2' : '#6B7280' });
+    const dvList = dvActive(s.deviceTab === 'list');
+    const dvHealth = dvActive(s.deviceTab === 'health');
+    const dvLogs = dvActive(s.deviceTab === 'logs');
+    const dvSync = dvActive(s.deviceTab === 'sync');
+    const dvFirmware = dvActive(s.deviceTab === 'firmware');
+    const dvLicense = dvActive(s.deviceTab === 'license');
+    const bcActive = (cond) => ({ bg: cond ? '#fff' : 'transparent', fg: cond ? '#2E6FF2' : '#6B7280' });
+    const bcTonghop = bcActive(s.baocaoSubTab === 'tonghop');
+    const bcOvertime = bcActive(s.baocaoSubTab === 'overtime');
+    const bcPhongban = bcActive(s.baocaoSubTab === 'phongban');
+    const healthDevice = DEVICE_HEALTH[s.healthDeviceId] || DEVICE_HEALTH.dv1;
+    const healthMetrics = [
+      { label: 'Camera', value: healthDevice.camera, color: healthDevice.camera > 50 ? '#16A34A' : '#DC2626', unit: '%' },
+      { label: 'Memory', value: healthDevice.memory, color: '#2E6FF2', unit: '%' },
+      { label: 'CPU', value: healthDevice.cpu, color: '#B45309', unit: '%' },
+      { label: 'Temperature', value: healthDevice.temp, color: '#DC2626', unit: '°C' },
+    ];
+    const deviceLogsView = s.deviceLogs.map(l => ({
+      ...l,
+      resultLabel: l.ok ? 'Thành công' : 'Thất bại',
+      resultBg: l.ok ? '#DCFCE7' : '#FEE2E2',
+      resultFg: l.ok ? '#16A34A' : '#DC2626',
+    }));
+
+    // ---- Alerts ----
+    const absentUnexplainedToday = attendanceEnriched.filter(a => a.status === 'absent').length;
+    const lateOverThreshold = attendanceEnriched.filter(a => a.status === 'late').length;
+    const alerts = [];
+    if (absentUnexplainedToday > 0) alerts.push({ text: absentUnexplainedToday + ' nhân viên vắng chưa giải trình hôm nay', color: '#DC2626' });
+    if (offlineDeviceCount > 0) alerts.push({ text: offlineDeviceCount + ' thiết bị đang offline', color: '#B45309' });
+    if (lateOverThreshold > 0) alerts.push({ text: lateOverThreshold + ' nhân viên đi muộn vượt ngưỡng cho phép', color: '#B45309' });
+    const alertCount = alerts.length;
+
+    return {
+      navItems,
+      isTongQuan: s.tab === 'tongquan',
+      isLichCong: s.tab === 'lichcong',
+      isChamCong: s.tab === 'chamcong',
+      isNhanVien: s.tab === 'nhanvien',
+      isCaPbCoSo: s.tab === 'ca',
+      isBaoCao: s.tab === 'baocao',
+      isCaiDat: s.tab === 'caidat',
+      handleLogout: this.handleLogout,
+      goToChamCong: this.goToChamCong,
+      stopPropagation: this.stopPropagation,
+
+      kpiCards,
+      todayPreview,
+      deptDistribution,
+      shiftSummary,
+
+      monthLabel: s.monthLabel,
+      shiftMonth: this.shiftMonth,
+      departments: s.departments,
+      shifts: s.shifts,
+      employees: s.employees,
+      bases: s.bases,
+      lcDept: s.lcDept, setLcDept: this.setLcDept,
+      lcShift: s.lcShift, setLcShift: this.setLcShift,
+      lcEmp: s.lcEmp, setLcEmp: this.setLcEmp,
+      legend,
+      dayHeaders,
+      calendarRows,
+
+      ccDate: s.ccDate, setCcDate: this.setCcDate,
+      ccDept: s.ccDept, setCcDept: this.setCcDept,
+      ccShift: s.ccShift, setCcShift: this.setCcShift,
+      ccStatus: s.ccStatus, setCcStatus: this.setCcStatus,
+      applyCcFilter: this.applyCcFilter,
+      attendanceFiltered,
+
+      empSearch: s.empSearch, setEmpSearch: this.setEmpSearch,
+      empDept: s.empDept, setEmpDept: this.setEmpDept,
+      empShift: s.empShift, setEmpShift: this.setEmpShift,
+      empRole: s.empRole, setEmpRole: this.setEmpRole,
+      employeesFiltered,
+      openAddEmployee: this.openAddEmployee,
+
+      subCaBg: s.subTab === 'calam' ? '#fff' : 'transparent', subCaFg: s.subTab === 'calam' ? '#2E6FF2' : '#6B7280',
+      subPbBg: s.subTab === 'phongban' ? '#fff' : 'transparent', subPbFg: s.subTab === 'phongban' ? '#2E6FF2' : '#6B7280',
+      subCoSoBg: s.subTab === 'coso' ? '#fff' : 'transparent', subCoSoFg: s.subTab === 'coso' ? '#2E6FF2' : '#6B7280',
+      setSubCa: this.setSubCa, setSubPb: this.setSubPb, setSubCoSo: this.setSubCoSo,
+      isSubCa: s.subTab === 'calam', isSubPb: s.subTab === 'phongban', isSubCoSo: s.subTab === 'coso',
+
+      shiftForm: s.shiftForm,
+      shiftEditing: !!s.shiftForm.id,
+      shiftFormTitle: s.shiftForm.id ? 'Sửa ca làm' : 'Tạo ca làm mới',
+      shiftSubmitLabel: s.shiftForm.id ? 'Lưu thay đổi' : 'Tạo ca',
+      setShiftName: this.setShiftName, setShiftStart: this.setShiftStart, setShiftEnd: this.setShiftEnd, setShiftLate: this.setShiftLate,
+      toggleShiftDefault: this.toggleShiftDefault, shiftDaysChips, submitShift: this.submitShift, cancelShiftEdit: this.cancelShiftEdit,
+      shiftsView,
+
+      deptForm: s.deptForm,
+      deptEditing: !!s.deptForm.id,
+      deptFormTitle: s.deptForm.id ? 'Sửa phòng ban' : 'Tạo phòng ban mới',
+      deptSubmitLabel: s.deptForm.id ? 'Lưu thay đổi' : 'Tạo phòng ban',
+      setDeptName: this.setDeptName, setDeptDesc: this.setDeptDesc, submitDept: this.submitDept, cancelDeptEdit: this.cancelDeptEdit,
+      departmentsView,
+
+      baseForm: s.baseForm,
+      baseEditing: !!s.baseForm.id,
+      baseFormTitle: s.baseForm.id ? 'Sửa cơ sở' : 'Tạo cơ sở mới',
+      baseSubmitLabel: s.baseForm.id ? 'Lưu thay đổi' : 'Tạo cơ sở',
+      setBaseName: this.setBaseName, setBaseAddress: this.setBaseAddress, setBaseLat: this.setBaseLat, setBaseLng: this.setBaseLng,
+      setBaseRadius: this.setBaseRadius, toggleBaseDefault: this.toggleBaseDefault, submitBase: this.submitBase, cancelBaseEdit: this.cancelBaseEdit,
+      basesView,
+
+      bcDept: s.bcDept, setBcDept: this.setBcDept,
+      bcEmp: s.bcEmp, setBcEmp: this.setBcEmp,
+      reportRows,
+      exportExcel: () => this.showToast('Đã xuất báo cáo Excel (demo)'),
+
+      company: s.company,
+      setCompanyName: this.setCompanyName, setCompanyAddress: this.setCompanyAddress, setCompanyLat: this.setCompanyLat, setCompanyLng: this.setCompanyLng, setCompanyRadius: this.setCompanyRadius,
+      setWorkStart: this.setWorkStart, setWorkEnd: this.setWorkEnd, setLateAllow: this.setLateAllow, companyDaysChips,
+      saveCompany: this.saveCompany, saveSchedule: this.saveSchedule,
+
+      empModalOpen: s.empModalOpen,
+      empModalTitle: s.empModalMode === 'edit' ? 'Sửa thông tin nhân viên' : 'Thêm nhân viên mới',
+      empForm: s.empForm,
+      setEmpFormName: this.setEmpFormName, setEmpFormDept: this.setEmpFormDept, setEmpFormShift: this.setEmpFormShift, setEmpFormBase: this.setEmpFormBase,
+      setEmpFormRole: this.setEmpFormRole, setEmpFormTitle: this.setEmpFormTitle, toggleEmpFormRemote: this.toggleEmpFormRemote,
+      closeEmpModal: this.closeEmpModal, submitEmpForm: this.submitEmpForm,
+
+      toastMsg: s.toastMsg,
+      toastVisible: s.toastVisible,
+
+      isThietBi: s.tab === 'thietbi',
+      deviceTab: s.deviceTab,
+      setDeviceTab: (t) => this.setDeviceTab(t),
+      deviceTabList: this.setDeviceTab('list'), deviceTabHealth: this.setDeviceTab('health'), deviceTabLogs: this.setDeviceTab('logs'),
+      deviceTabSync: this.setDeviceTab('sync'), deviceTabFirmware: this.setDeviceTab('firmware'), deviceTabLicense: this.setDeviceTab('license'),
+      isDvList: s.deviceTab === 'list', isDvHealth: s.deviceTab === 'health', isDvLogs: s.deviceTab === 'logs',
+      isDvSync: s.deviceTab === 'sync', isDvFirmware: s.deviceTab === 'firmware', isDvLicense: s.deviceTab === 'license',
+      devicesView, deviceLogsView, healthMetrics,
+      healthDeviceId: s.healthDeviceId, setHealthDevice: this.setHealthDevice, devices: s.devices,
+      deviceForm: s.deviceForm, deviceEditing: !!s.deviceForm.id,
+      deviceFormTitle: s.deviceForm.id ? 'Sửa thiết bị' : 'Thêm thiết bị mới',
+      deviceSubmitLabel: s.deviceForm.id ? 'Lưu thay đổi' : 'Thêm thiết bị',
+      deviceTypes: DEVICE_TYPES,
+      setDeviceFormName: this.setDeviceFormName, setDeviceFormType: this.setDeviceFormType, setDeviceFormIp: this.setDeviceFormIp, setDeviceFormPort: this.setDeviceFormPort,
+      submitDevice: this.submitDevice, cancelDeviceEdit: this.cancelDeviceEdit,
+      runSyncEmployee: this.runSyncAction('Sync Employee'), runDownloadLogs: this.runSyncAction('Download Logs'),
+      runClearLogs: this.runSyncAction('Clear Logs'), runRestartDevice: this.runSyncAction('Restart Device'),
+      runTimeSync: this.runSyncAction('Time Sync'), runOpenDoor: this.runSyncAction('Open Door'),
+      runFaceEnroll: this.runSyncAction('Face Enrollment'),
+
+      offlineDeviceCount,
+
+      empFormCode: s.empForm.employeeCode, setEmpFormCode: this.setEmpFormCode,
+      empFormCard: s.empForm.cardId, setEmpFormCard: this.setEmpFormCard,
+      empFormAvatarNote: s.empForm.avatarNote, mockUploadAvatar: this.mockUploadAvatar,
+
+      explanationModal: s.explanationModal,
+      setExplanationReason: this.setExplanationReason, submitExplanation: this.submitExplanation,
+      approveExplanation: this.decideExplanation('approved'), rejectExplanation: this.decideExplanation('rejected'),
+      closeExplanation: this.closeExplanation,
+      explanationIsNone: (!s.explanationModal.status || s.explanationModal.status === 'none'),
+      explanationIsPending: s.explanationModal.status === 'pending',
+
+      gpsModal: s.gpsModal, closeGps: this.closeGps,
+
+      notifOpen: s.notifOpen, toggleNotif: this.toggleNotif, alerts, alertCount, hasAlerts: alertCount > 0,
+
+      baocaoSubTab: s.baocaoSubTab, setBaocaoSubTab: (t) => this.setBaocaoSubTab(t),
+      bcTabTonghop: this.setBaocaoSubTab('tonghop'), bcTabOvertime: this.setBaocaoSubTab('overtime'), bcTabPhongban: this.setBaocaoSubTab('phongban'),
+      isBcTonghop: s.baocaoSubTab === 'tonghop', isBcOvertime: s.baocaoSubTab === 'overtime', isBcPhongban: s.baocaoSubTab === 'phongban',
+      overtimeRows, deptReport,
+      exportPdf: this.exportPdf,
+
+      dvListBg: dvList.bg, dvListFg: dvList.fg,
+      dvHealthBg: dvHealth.bg, dvHealthFg: dvHealth.fg,
+      dvLogsBg: dvLogs.bg, dvLogsFg: dvLogs.fg,
+      dvSyncBg: dvSync.bg, dvSyncFg: dvSync.fg,
+      dvFirmwareBg: dvFirmware.bg, dvFirmwareFg: dvFirmware.fg,
+      dvLicenseBg: dvLicense.bg, dvLicenseFg: dvLicense.fg,
+
+      bcTonghopBg: bcTonghop.bg, bcTonghopFg: bcTonghop.fg,
+      bcOvertimeBg: bcOvertime.bg, bcOvertimeFg: bcOvertime.fg,
+      bcPhongbanBg: bcPhongban.bg, bcPhongbanFg: bcPhongban.fg,
+    };
+  }
+}
+
+</script>
+</body>
+</html>
