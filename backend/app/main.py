@@ -6,6 +6,7 @@ from app.api.auth import me_router, router as auth_router
 from app.api.departments import router as departments_router
 from app.api.employees import router as employees_router
 from app.api.errors import AppError
+from app.api.offices import router as offices_router
 from app.db.base import engine
 from app.schemas.common import error_response
 
@@ -14,6 +15,7 @@ app.include_router(auth_router)
 app.include_router(me_router)
 app.include_router(employees_router)
 app.include_router(departments_router)
+app.include_router(offices_router)
 
 
 @app.exception_handler(AppError)
