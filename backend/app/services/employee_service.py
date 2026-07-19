@@ -1,10 +1,17 @@
+import uuid
+from datetime import datetime, timezone
+
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import AppError
+from app.core.security import hash_password
 from app.models.department import Department
 from app.models.employee import Employee
 from app.models.office import Office
 from app.models.shift import Shift
+from app.schemas.employee import EmployeeCreate
 
 
 async def list_employees(
@@ -56,3 +63,34 @@ async def to_employee_out(db: AsyncSession, employee: Employee) -> dict:
         "allow_remote": employee.allow_remote,
         "is_active": employee.is_active,
     }
+
+
+async def create_employee(db: AsyncSession, data: EmployeeCreate) -> Employee:
+    employee = Employee(
+        id=uuid.uuid4(),
+        full_name=data.full_name,
+        email=data.email,
+        password_hash=hash_password(data.password),
+        role=data.role,
+        job_title=data.job_title,
+        department_id=data.department_id,
+        office_id=data.office_id,
+        shift_id=data.shift_id,
+        device_user_id=data.device_user_id,
+        allow_remote=data.allow_remote,
+        is_active=True,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+    db.add(employee)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "uq_employees_email" in str(exc.orig):
+            raise AppError(409, "EMAIL_EXISTS", "Email đã được dùng bởi nhân viên khác")
+        if "uq_employees_device_user_id" in str(exc.orig):
+            raise AppError(409, "DEVICE_USER_ID_EXISTS", "device_user_id đã được gán cho nhân viên khác")
+        raise
+    await db.refresh(employee)
+    return employee

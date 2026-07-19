@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_role
 from app.db.deps import get_db
 from app.schemas.common import success_response
+from app.schemas.employee import EmployeeCreate
 from app.services import employee_service
 
 router = APIRouter(prefix="/api/employees", tags=["employees"])
@@ -28,3 +29,13 @@ async def list_employees(
     body = success_response(data)
     body["meta"] = {"total": total, "page": page, "per_page": per_page}
     return body
+
+
+@router.post("")
+async def create_employee(
+    payload: EmployeeCreate,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    employee = await employee_service.create_employee(db, payload)
+    return success_response(await employee_service.to_employee_out(db, employee))

@@ -95,3 +95,68 @@ async def test_list_employees_employee_role_forbidden(client, db_session):
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.asyncio
+async def test_create_employee_success(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/employees",
+        json={
+            "full_name": "Lê Minh Cường",
+            "email": "cuong@company.com",
+            "password": "TempPass@123",
+            "role": "EMPLOYEE",
+            "allow_remote": False,
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data"]["email"] == "cuong@company.com"
+    assert body["data"]["full_name"] == "Lê Minh Cường"
+
+
+@pytest.mark.asyncio
+async def test_create_employee_duplicate_email_returns_409(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await db_session.commit()
+    payload = {
+        "full_name": "Dup",
+        "email": "hr@company.com",
+        "password": "x",
+        "role": "EMPLOYEE",
+    }
+
+    response = await client.post("/api/employees", json=payload, headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "EMAIL_EXISTS"
+
+
+@pytest.mark.asyncio
+async def test_create_employee_duplicate_device_user_id_returns_409(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await _insert_employee(db_session, "existing@company.com")
+    await db_session.execute(
+        text("UPDATE employees SET device_user_id='12345' WHERE email='existing@company.com'")
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/employees",
+        json={
+            "full_name": "New",
+            "email": "new@company.com",
+            "password": "x",
+            "role": "EMPLOYEE",
+            "device_user_id": "12345",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "DEVICE_USER_ID_EXISTS"
