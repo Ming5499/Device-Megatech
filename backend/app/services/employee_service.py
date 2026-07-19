@@ -14,6 +14,7 @@ from app.models.employee import Employee
 from app.models.office import Office
 from app.models.shift import Shift
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.services.auth_service import revoke_all_refresh_tokens
 
 
 async def list_employees(
@@ -130,6 +131,7 @@ async def soft_delete_employee(db: AsyncSession, employee_id: str, caller_id: st
     employee = await get_employee_or_404(db, employee_id)
     employee.is_active = False
     employee.updated_at = datetime.now(timezone.utc)
+    await revoke_all_refresh_tokens(db, employee.id)
     await db.commit()
 
 
@@ -138,10 +140,15 @@ def _generate_temp_password() -> str:
     return "".join(secrets.choice(alphabet) for _ in range(12))
 
 
-async def reset_password(db: AsyncSession, employee_id: str) -> str:
+async def reset_password(db: AsyncSession, employee_id: str, caller_role: str) -> str:
     employee = await get_employee_or_404(db, employee_id)
+
+    if employee.role == "DIRECTOR" and caller_role == "HR":
+        raise AppError(403, "FORBIDDEN", "HR không thể reset mật khẩu tài khoản DIRECTOR")
+
     temp_password = _generate_temp_password()
     employee.password_hash = hash_password(temp_password)
     employee.updated_at = datetime.now(timezone.utc)
+    await revoke_all_refresh_tokens(db, employee.id)
     await db.commit()
     return temp_password

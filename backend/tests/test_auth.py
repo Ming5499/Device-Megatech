@@ -185,3 +185,35 @@ async def test_change_password_requires_auth(client, db_session):
         "/api/me/password", json={"current_password": "x", "new_password": "y"}
     )
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_deactivated_employee_cannot_refresh(client, db_session):
+    await _insert_employee(db_session)
+    login_resp = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+    client.cookies.update(login_resp.cookies)
+    await db_session.execute(text("UPDATE employees SET is_active=false WHERE email='hr@company.com'"))
+    await db_session.commit()
+
+    response = await client.post("/api/auth/refresh")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+
+@pytest.mark.asyncio
+async def test_change_password_revokes_existing_refresh_tokens(client, db_session):
+    await _insert_employee(db_session)
+    login_resp = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+    token = login_resp.json()["data"]["access_token"]
+    client.cookies.update(login_resp.cookies)
+
+    await client.patch(
+        "/api/me/password",
+        json={"current_password": "Secret@123", "new_password": "NewSecret@456"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    refresh_resp = await client.post("/api/auth/refresh")
+    assert refresh_resp.status_code == 401
+    assert refresh_resp.json()["error"]["code"] == "TOKEN_EXPIRED"

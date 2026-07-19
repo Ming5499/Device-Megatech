@@ -358,3 +358,33 @@ async def test_reset_password_returns_temp_password(client, db_session):
         "/api/auth/login", json={"email": "target@company.com", "password": body["temp_password"]}
     )
     assert relogin.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_hr_cannot_reset_director_password_returns_403(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com", role="HR")
+    director_id = await _insert_employee(db_session, "boss@company.com", role="DIRECTOR")
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{director_id}/reset-password", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.asyncio
+async def test_reset_password_revokes_existing_refresh_tokens(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    emp_id = await _insert_employee(db_session, "target@company.com")
+    await db_session.commit()
+
+    login_resp = await client.post("/api/auth/login", json={"email": "target@company.com", "password": "Secret@123"})
+    client.cookies.update(login_resp.cookies)
+
+    await client.post(f"/api/employees/{emp_id}/reset-password", headers={"Authorization": f"Bearer {token}"})
+
+    refresh_resp = await client.post("/api/auth/refresh")
+    assert refresh_resp.status_code == 401
+    assert refresh_resp.json()["error"]["code"] == "TOKEN_EXPIRED"

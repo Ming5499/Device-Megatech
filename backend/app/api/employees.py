@@ -78,5 +78,5 @@ async def reset_password(
     current: dict = Depends(require_role("DIRECTOR", "HR")),
     db: AsyncSession = Depends(get_db),
 ):
-    temp_password = await employee_service.reset_password(db, employee_id)
+    temp_password = await employee_service.reset_password(db, employee_id, current["role"])
     return success_response({"temp_password": temp_password, "emailed": False})

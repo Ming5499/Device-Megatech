@@ -67,9 +67,21 @@ async def refresh_access_token(db: AsyncSession, raw_refresh_token: str | None) 
     ):
         raise AppError(401, "TOKEN_EXPIRED", "Refresh token không hợp lệ hoặc đã hết hạn")
 
-    emp_result = await db.execute(select(Employee).where(Employee.id == token_row.employee_id))
-    employee = emp_result.scalar_one()
+    emp_result = await db.execute(
+        select(Employee).where(Employee.id == token_row.employee_id, Employee.is_active == True)  # noqa: E712
+    )
+    employee = emp_result.scalar_one_or_none()
+    if employee is None:
+        raise AppError(401, "TOKEN_EXPIRED", "Refresh token không hợp lệ hoặc đã hết hạn")
     return create_access_token(str(employee.id), employee.role)
+
+
+async def revoke_all_refresh_tokens(db: AsyncSession, employee_id) -> None:
+    await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.employee_id == employee_id, RefreshToken.is_revoked == False)  # noqa: E712
+        .values(is_revoked=True, revoked_at=datetime.now(timezone.utc))
+    )
 
 
 def hash_temp_password(plain: str) -> str:
@@ -100,4 +112,5 @@ async def change_password(db: AsyncSession, employee_id: str, current_password: 
     await db.execute(
         update(Employee).where(Employee.id == employee_id).values(password_hash=hash_password(new_password))
     )
+    await revoke_all_refresh_tokens(db, employee_id)
     await db.commit()
