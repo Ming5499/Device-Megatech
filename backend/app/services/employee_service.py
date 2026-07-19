@@ -1,3 +1,5 @@
+import secrets
+import string
 import uuid
 from datetime import datetime, timezone
 
@@ -129,3 +131,17 @@ async def soft_delete_employee(db: AsyncSession, employee_id: str, caller_id: st
     employee.is_active = False
     employee.updated_at = datetime.now(timezone.utc)
     await db.commit()
+
+
+def _generate_temp_password() -> str:
+    alphabet = string.ascii_letters + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(12))
+
+
+async def reset_password(db: AsyncSession, employee_id: str) -> str:
+    employee = await get_employee_or_404(db, employee_id)
+    temp_password = _generate_temp_password()
+    employee.password_hash = hash_password(temp_password)
+    employee.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    return temp_password

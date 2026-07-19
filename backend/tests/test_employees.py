@@ -337,3 +337,24 @@ async def test_director_cannot_delete_self_returns_400(client, db_session):
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "CANNOT_DELETE_SELF"
+
+
+@pytest.mark.asyncio
+async def test_reset_password_returns_temp_password(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    emp_id = await _insert_employee(db_session, "target@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/reset-password", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert len(body["temp_password"]) >= 10
+    assert body["emailed"] is False
+
+    relogin = await client.post(
+        "/api/auth/login", json={"email": "target@company.com", "password": body["temp_password"]}
+    )
+    assert relogin.status_code == 200

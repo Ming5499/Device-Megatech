@@ -70,3 +70,13 @@ async def delete_employee(
 ):
     await employee_service.soft_delete_employee(db, employee_id, current["id"])
     return success_response({"message": "Nhân viên đã được vô hiệu hóa"})
+
+
+@router.post("/{employee_id}/reset-password")
+async def reset_password(
+    employee_id: str,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    temp_password = await employee_service.reset_password(db, employee_id)
+    return success_response({"temp_password": temp_password, "emailed": False})
