@@ -116,9 +116,10 @@ def upgrade() -> None:
     op.execute("CREATE INDEX idx_att_emp_date ON attendance_records (employee_id, date DESC)")
     op.execute("CREATE INDEX idx_att_date ON attendance_records (date DESC)")
     op.execute("CREATE INDEX idx_att_status_date ON attendance_records (status, date DESC)")
-    # NOTE: idx_att_emp_month with DATE_TRUNC is removed because PostgreSQL requires index
-    # functions to be marked IMMUTABLE, but DATE_TRUNC is STABLE. Monthly queries will use
-    # idx_att_emp_date instead with range predicates. See decisions.md for discussion.
+    # idx_att_emp_month: PostgreSQL requires functions in index expressions to be IMMUTABLE.
+    # DATE_TRUNC without explicit cast is STABLE (resolves to timestamptz version), so we
+    # explicitly cast to ::timestamp which resolves to the IMMUTABLE overload.
+    op.execute("CREATE INDEX idx_att_emp_month ON attendance_records (employee_id, DATE_TRUNC('month', date::timestamp))")
     op.execute("""
         CREATE INDEX idx_devevt_unprocessed ON device_events (created_at) WHERE processed = false
     """)

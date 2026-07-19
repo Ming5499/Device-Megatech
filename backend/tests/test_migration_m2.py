@@ -1,5 +1,6 @@
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 
 @pytest.mark.asyncio
@@ -37,7 +38,7 @@ async def test_attendance_unique_per_employee_shift_day(db_session):
         ),
         {"emp": emp_id, "shift": shift_id},
     )
-    with pytest.raises(Exception):
+    with pytest.raises(IntegrityError):
         await db_session.execute(
             sql(
                 "INSERT INTO attendance_records (employee_id, shift_id, date, type) "
@@ -45,4 +46,3 @@ async def test_attendance_unique_per_employee_shift_day(db_session):
             ),
             {"emp": emp_id, "shift": shift_id},
         )
-        await db_session.flush()
