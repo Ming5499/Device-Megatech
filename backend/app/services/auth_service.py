@@ -74,3 +74,17 @@ async def refresh_access_token(db: AsyncSession, raw_refresh_token: str | None) 
 
 def hash_temp_password(plain: str) -> str:
     return hash_password(plain)
+
+
+from jose import jwt as jose_jwt
+
+
+async def is_token_blacklisted(redis_client, access_token: str) -> bool:
+    return bool(await redis_client.exists(f"blacklist:{access_token}"))
+
+
+async def logout(redis_client, access_token: str) -> None:
+    payload = jose_jwt.get_unverified_claims(access_token)
+    exp = payload.get("exp", 0)
+    ttl = max(int(exp - datetime.now(timezone.utc).timestamp()), 1)
+    await redis_client.set(f"blacklist:{access_token}", "1", ex=ttl)

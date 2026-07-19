@@ -45,3 +45,12 @@ async def client(db_session):
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _flush_redis():
+    from app.core.redis_client import get_redis
+
+    r = get_redis()
+    yield
+    await r.flushdb()

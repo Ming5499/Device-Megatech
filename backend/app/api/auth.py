@@ -42,3 +42,13 @@ async def login(payload: LoginRequest, response: Response, db: AsyncSession = De
 async def refresh(fuwa_refresh: str | None = Cookie(default=None), db: AsyncSession = Depends(get_db)):
     access_token = await auth_service.refresh_access_token(db, fuwa_refresh)
     return success_response({"access_token": access_token, "expires_in": settings.access_token_expire_minutes * 60})
+
+
+from app.api.deps import get_current_employee
+from app.core.redis_client import get_redis
+
+
+@router.post("/logout")
+async def logout(current=Depends(get_current_employee)):
+    await auth_service.logout(get_redis(), current["raw_token"])
+    return success_response({"message": "Đăng xuất thành công"})
