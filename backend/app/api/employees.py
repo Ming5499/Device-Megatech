@@ -60,3 +60,13 @@ async def update_employee(
 ):
     employee = await employee_service.update_employee(db, employee_id, payload, current["role"])
     return success_response(await employee_service.to_employee_out(db, employee))
+
+
+@router.delete("/{employee_id}")
+async def delete_employee(
+    employee_id: str,
+    current: dict = Depends(require_role("DIRECTOR")),
+    db: AsyncSession = Depends(get_db),
+):
+    await employee_service.soft_delete_employee(db, employee_id, current["id"])
+    return success_response({"message": "Nhân viên đã được vô hiệu hóa"})

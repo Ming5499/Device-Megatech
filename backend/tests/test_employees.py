@@ -293,3 +293,47 @@ async def test_hr_cannot_update_director_returns_403(client, db_session):
 
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.asyncio
+async def test_delete_employee_success(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com", role="DIRECTOR")
+    emp_id = await _insert_employee(db_session, "gone@company.com")
+    await db_session.commit()
+
+    response = await client.delete(f"/api/employees/{emp_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    check = await client.get(
+        "/api/employees", params={"is_active": False}, headers={"Authorization": f"Bearer {token}"}
+    )
+    emails = [e["email"] for e in check.json()["data"]]
+    assert "gone@company.com" in emails
+
+
+@pytest.mark.asyncio
+async def test_hr_cannot_delete_employee_returns_403(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com", role="HR")
+    emp_id = await _insert_employee(db_session, "target@company.com")
+    await db_session.commit()
+
+    response = await client.delete(f"/api/employees/{emp_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.asyncio
+async def test_director_cannot_delete_self_returns_400(client, db_session):
+    await _insert_employee(db_session, "director@company.com", role="DIRECTOR")
+    await db_session.commit()
+    login_resp = await client.post(
+        "/api/auth/login", json={"email": "director@company.com", "password": "Secret@123"}
+    )
+    token = login_resp.json()["data"]["access_token"]
+    self_id = login_resp.json()["data"]["user"]["id"]
+
+    response = await client.delete(f"/api/employees/{self_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "CANNOT_DELETE_SELF"

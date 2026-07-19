@@ -119,3 +119,13 @@ async def update_employee(db: AsyncSession, employee_id: str, data: EmployeeUpda
     await db.commit()
     await db.refresh(employee)
     return employee
+
+
+async def soft_delete_employee(db: AsyncSession, employee_id: str, caller_id: str) -> None:
+    if str(employee_id) == str(caller_id):
+        raise AppError(400, "CANNOT_DELETE_SELF", "Không thể xóa tài khoản đang đăng nhập")
+
+    employee = await get_employee_or_404(db, employee_id)
+    employee.is_active = False
+    employee.updated_at = datetime.now(timezone.utc)
+    await db.commit()
