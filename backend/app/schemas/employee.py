@@ -35,3 +35,13 @@ class EmployeeCreate(BaseModel):
     shift_id: str | None = None
     device_user_id: str | None = None
     allow_remote: bool = False
+
+
+class EmployeeUpdate(BaseModel):
+    full_name: str | None = None
+    job_title: str | None = None
+    department_id: str | None = None
+    office_id: str | None = None
+    shift_id: str | None = None
+    device_user_id: str | None = None
+    allow_remote: bool | None = None

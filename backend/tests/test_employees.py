@@ -261,3 +261,35 @@ async def test_get_employee_detail_not_found_returns_404(client, db_session):
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_update_employee_success(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    emp_id = await _insert_employee(db_session, "target@company.com")
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/employees/{emp_id}",
+        json={"allow_remote": True},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["allow_remote"] is True
+
+
+@pytest.mark.asyncio
+async def test_hr_cannot_update_director_returns_403(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    director_id = await _insert_employee(db_session, "boss@company.com", role="DIRECTOR")
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/employees/{director_id}",
+        json={"job_title": "New Title"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"

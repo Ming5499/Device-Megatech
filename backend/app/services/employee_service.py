@@ -11,7 +11,7 @@ from app.models.department import Department
 from app.models.employee import Employee
 from app.models.office import Office
 from app.models.shift import Shift
-from app.schemas.employee import EmployeeCreate
+from app.schemas.employee import EmployeeCreate, EmployeeUpdate
 
 
 async def list_employees(
@@ -103,4 +103,19 @@ async def get_employee_or_404(db: AsyncSession, employee_id: str) -> Employee:
     employee = await db.get(Employee, employee_id)
     if employee is None:
         raise AppError(404, "NOT_FOUND", "Không tìm thấy nhân viên")
+    return employee
+
+
+async def update_employee(db: AsyncSession, employee_id: str, data: EmployeeUpdate, caller_role: str) -> Employee:
+    employee = await get_employee_or_404(db, employee_id)
+
+    if employee.role == "DIRECTOR" and caller_role == "HR":
+        raise AppError(403, "FORBIDDEN", "HR không thể sửa tài khoản DIRECTOR")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(employee, field, value)
+    employee.updated_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    await db.refresh(employee)
     return employee

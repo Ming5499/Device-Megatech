@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_role
 from app.db.deps import get_db
 from app.schemas.common import success_response
-from app.schemas.employee import EmployeeCreate
+from app.schemas.employee import EmployeeCreate, EmployeeUpdate
 from app.services import employee_service
 
 router = APIRouter(prefix="/api/employees", tags=["employees"])
@@ -48,4 +48,15 @@ async def get_employee(
     db: AsyncSession = Depends(get_db),
 ):
     employee = await employee_service.get_employee_or_404(db, employee_id)
+    return success_response(await employee_service.to_employee_out(db, employee))
+
+
+@router.patch("/{employee_id}")
+async def update_employee(
+    employee_id: str,
+    payload: EmployeeUpdate,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    employee = await employee_service.update_employee(db, employee_id, payload, current["role"])
     return success_response(await employee_service.to_employee_out(db, employee))
