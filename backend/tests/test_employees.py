@@ -160,3 +160,81 @@ async def test_create_employee_duplicate_device_user_id_returns_409(client, db_s
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "DEVICE_USER_ID_EXISTS"
+
+
+@pytest.mark.asyncio
+async def test_hr_cannot_create_director_returns_403(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com", role="HR")
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/employees",
+        json={
+            "full_name": "Tự phong",
+            "email": "selfpromote@company.com",
+            "password": "x",
+            "role": "DIRECTOR",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.asyncio
+async def test_director_can_create_director(client, db_session):
+    token = await _login_as(client, db_session, "boss@company.com", role="DIRECTOR")
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/employees",
+        json={
+            "full_name": "New Director",
+            "email": "newdirector@company.com",
+            "password": "x",
+            "role": "DIRECTOR",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["role"] == "DIRECTOR"
+
+
+@pytest.mark.asyncio
+async def test_create_employee_invalid_role_returns_422(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/employees",
+        json={
+            "full_name": "Bad Role",
+            "email": "badrole@company.com",
+            "password": "x",
+            "role": "SUPERADMIN",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_create_employee_invalid_email_returns_422(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/employees",
+        json={
+            "full_name": "Bad Email",
+            "email": "not-an-email",
+            "password": "x",
+            "role": "EMPLOYEE",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422

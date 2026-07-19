@@ -37,5 +37,5 @@ async def create_employee(
     current: dict = Depends(require_role("DIRECTOR", "HR")),
     db: AsyncSession = Depends(get_db),
 ):
-    employee = await employee_service.create_employee(db, payload)
+    employee = await employee_service.create_employee(db, payload, current["role"])
     return success_response(await employee_service.to_employee_out(db, employee))

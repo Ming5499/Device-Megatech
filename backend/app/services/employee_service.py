@@ -65,7 +65,10 @@ async def to_employee_out(db: AsyncSession, employee: Employee) -> dict:
     }
 
 
-async def create_employee(db: AsyncSession, data: EmployeeCreate) -> Employee:
+async def create_employee(db: AsyncSession, data: EmployeeCreate, caller_role: str) -> Employee:
+    if data.role == "DIRECTOR" and caller_role == "HR":
+        raise AppError(403, "FORBIDDEN", "HR không thể tạo tài khoản DIRECTOR")
+
     employee = Employee(
         id=uuid.uuid4(),
         full_name=data.full_name,

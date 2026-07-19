@@ -1,4 +1,8 @@
-from pydantic import BaseModel
+from typing import Literal
+
+from pydantic import BaseModel, EmailStr
+
+EmployeeRole = Literal["DIRECTOR", "HR", "EMPLOYEE", "GUARD"]
 
 
 class RefOut(BaseModel):
@@ -22,9 +26,9 @@ class EmployeeOut(BaseModel):
 
 class EmployeeCreate(BaseModel):
     full_name: str
-    email: str
+    email: EmailStr
     password: str
-    role: str
+    role: EmployeeRole
     job_title: str | None = None
     department_id: str | None = None
     office_id: str | None = None
