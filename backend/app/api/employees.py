@@ -1,0 +1,30 @@
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import require_role
+from app.db.deps import get_db
+from app.schemas.common import success_response
+from app.services import employee_service
+
+router = APIRouter(prefix="/api/employees", tags=["employees"])
+
+
+@router.get("")
+async def list_employees(
+    q: str | None = None,
+    dept_id: str | None = None,
+    shift_id: str | None = None,
+    role: str | None = None,
+    is_active: bool = True,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    rows, total = await employee_service.list_employees(
+        db, q=q, dept_id=dept_id, shift_id=shift_id, role=role, is_active=is_active, page=page, per_page=per_page
+    )
+    data = [await employee_service.to_employee_out(db, row) for row in rows]
+    body = success_response(data)
+    body["meta"] = {"total": total, "page": page, "per_page": per_page}
+    return body

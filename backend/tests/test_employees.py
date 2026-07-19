@@ -1,0 +1,97 @@
+import uuid
+
+import pytest
+from sqlalchemy import text
+
+from app.core.security import hash_password
+
+
+async def _insert_department(db_session, name="IT"):
+    dept_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO departments (id, name) VALUES (:id, :name)"), {"id": dept_id, "name": name}
+    )
+    return dept_id
+
+
+async def _insert_employee(db_session, email, role="EMPLOYEE", full_name="Test User", department_id=None, is_active=True):
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, department_id, allow_remote, is_active) "
+            "VALUES (:id, :full_name, :email, :hash, :role, :dept_id, false, :is_active)"
+        ),
+        {
+            "id": emp_id,
+            "full_name": full_name,
+            "email": email,
+            "hash": hash_password("Secret@123"),
+            "role": role,
+            "dept_id": department_id,
+            "is_active": is_active,
+        },
+    )
+    return emp_id
+
+
+async def _login_as(client, db_session, email, role="HR"):
+    await _insert_employee(db_session, email, role=role)
+    await db_session.commit()
+    resp = await client.post("/api/auth/login", json={"email": email, "password": "Secret@123"})
+    return resp.json()["data"]["access_token"]
+
+
+@pytest.mark.asyncio
+async def test_list_employees_returns_paginated_results(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await _insert_employee(db_session, "a@company.com")
+    await _insert_employee(db_session, "b@company.com")
+    await db_session.commit()
+
+    response = await client.get("/api/employees", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert body["meta"]["total"] == 3  # hr@company.com + a + b
+    assert len(body["data"]) == 3
+
+
+@pytest.mark.asyncio
+async def test_list_employees_filter_by_department(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    dept_id = await _insert_department(db_session, "Sales")
+    await _insert_employee(db_session, "sales1@company.com", department_id=dept_id)
+    await _insert_employee(db_session, "other@company.com")
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/employees", params={"dept_id": dept_id}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    body = response.json()
+    assert body["meta"]["total"] == 1
+    assert body["data"][0]["email"] == "sales1@company.com"
+    assert body["data"][0]["department"]["name"] == "Sales"
+
+
+@pytest.mark.asyncio
+async def test_list_employees_default_excludes_inactive(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await _insert_employee(db_session, "leaver@company.com", is_active=False)
+    await db_session.commit()
+
+    response = await client.get("/api/employees", headers={"Authorization": f"Bearer {token}"})
+
+    emails = [e["email"] for e in response.json()["data"]]
+    assert "leaver@company.com" not in emails
+
+
+@pytest.mark.asyncio
+async def test_list_employees_employee_role_forbidden(client, db_session):
+    token = await _login_as(client, db_session, "emp@company.com", role="EMPLOYEE")
+
+    response = await client.get("/api/employees", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"

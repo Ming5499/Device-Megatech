@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.api.auth import me_router, router as auth_router
+from app.api.employees import router as employees_router
 from app.api.errors import AppError
 from app.db.base import engine
 from app.schemas.common import error_response
@@ -10,6 +11,7 @@ from app.schemas.common import error_response
 app = FastAPI(title="Fuwa AMS API")
 app.include_router(auth_router)
 app.include_router(me_router)
+app.include_router(employees_router)
 
 
 @app.exception_handler(AppError)

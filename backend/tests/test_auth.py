@@ -108,7 +108,6 @@ async def test_refresh_with_revoked_token_returns_401(client, db_session):
     assert response.json()["error"]["code"] == "TOKEN_EXPIRED"
 
 
-@pytest.mark.xfail(reason="GET /api/employees not implemented until Task 9", strict=False)
 @pytest.mark.asyncio
 async def test_logout_blacklists_token(client, db_session):
     await _insert_employee(db_session)
