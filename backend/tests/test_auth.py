@@ -106,3 +106,19 @@ async def test_refresh_with_revoked_token_returns_401(client, db_session):
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_expired_token_returns_401(client, db_session):
+    from sqlalchemy import text
+
+    await _insert_employee(db_session)
+    login_resp = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+    client.cookies.update(login_resp.cookies)
+    await db_session.execute(text("UPDATE refresh_tokens SET expires_at = NOW() - INTERVAL '1 day'"))
+    await db_session.commit()
+
+    response = await client.post("/api/auth/refresh")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "TOKEN_EXPIRED"

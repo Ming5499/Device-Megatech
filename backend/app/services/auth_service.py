@@ -16,13 +16,19 @@ from app.core.security import (
 from app.models.employee import Employee
 from app.models.refresh_token import RefreshToken
 
+_DUMMY_PASSWORD_HASH = hash_password("timing-attack-mitigation-dummy-password")
+
 
 async def login(db: AsyncSession, email: str, password: str) -> tuple[str, str, Employee]:
     result = await db.execute(
         select(Employee).where(Employee.email == email, Employee.is_active == True)  # noqa: E712
     )
     employee = result.scalar_one_or_none()
-    if employee is None or not verify_password(password, employee.password_hash):
+
+    password_hash_to_check = employee.password_hash if employee is not None else _DUMMY_PASSWORD_HASH
+    password_is_valid = verify_password(password, password_hash_to_check)
+
+    if employee is None or not password_is_valid:
         raise AppError(401, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng")
 
     access_token = create_access_token(str(employee.id), employee.role)
