@@ -39,3 +39,13 @@ async def create_employee(
 ):
     employee = await employee_service.create_employee(db, payload, current["role"])
     return success_response(await employee_service.to_employee_out(db, employee))
+
+
+@router.get("/{employee_id}")
+async def get_employee(
+    employee_id: str,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    employee = await employee_service.get_employee_or_404(db, employee_id)
+    return success_response(await employee_service.to_employee_out(db, employee))

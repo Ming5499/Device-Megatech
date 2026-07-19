@@ -97,3 +97,10 @@ async def create_employee(db: AsyncSession, data: EmployeeCreate, caller_role: s
         raise
     await db.refresh(employee)
     return employee
+
+
+async def get_employee_or_404(db: AsyncSession, employee_id: str) -> Employee:
+    employee = await db.get(Employee, employee_id)
+    if employee is None:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy nhân viên")
+    return employee

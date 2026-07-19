@@ -238,3 +238,26 @@ async def test_create_employee_invalid_email_returns_422(client, db_session):
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_get_employee_detail_success(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    emp_id = await _insert_employee(db_session, "target@company.com", full_name="Target Person")
+    await db_session.commit()
+
+    response = await client.get(f"/api/employees/{emp_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.json()["data"]["full_name"] == "Target Person"
+
+
+@pytest.mark.asyncio
+async def test_get_employee_detail_not_found_returns_404(client, db_session):
+    token = await _login_as(client, db_session, "hr@company.com")
+    await db_session.commit()
+
+    response = await client.get(f"/api/employees/{uuid.uuid4()}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
