@@ -52,3 +52,20 @@ from app.core.redis_client import get_redis
 async def logout(current=Depends(get_current_employee)):
     await auth_service.logout(get_redis(), current["raw_token"])
     return success_response({"message": "Đăng xuất thành công"})
+
+
+import uuid as uuid_module
+
+from app.schemas.auth import ChangePasswordRequest
+
+me_router = APIRouter(prefix="/api/me", tags=["me"])
+
+
+@me_router.patch("/password")
+async def change_my_password(
+    payload: ChangePasswordRequest,
+    current: dict = Depends(get_current_employee),
+    db: AsyncSession = Depends(get_db),
+):
+    await auth_service.change_password(db, current["id"], payload.current_password, payload.new_password)
+    return success_response({"message": "Đổi mật khẩu thành công"})

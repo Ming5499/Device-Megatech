@@ -88,3 +88,16 @@ async def logout(redis_client, access_token: str) -> None:
     exp = payload.get("exp", 0)
     ttl = max(int(exp - datetime.now(timezone.utc).timestamp()), 1)
     await redis_client.set(f"blacklist:{access_token}", "1", ex=ttl)
+
+
+async def change_password(db: AsyncSession, employee_id: str, current_password: str, new_password: str) -> None:
+    result = await db.execute(select(Employee).where(Employee.id == employee_id))
+    employee = result.scalar_one()
+
+    if not verify_password(current_password, employee.password_hash):
+        raise AppError(401, "INVALID_CREDENTIALS", "Mật khẩu hiện tại không đúng")
+
+    await db.execute(
+        update(Employee).where(Employee.id == employee_id).values(password_hash=hash_password(new_password))
+    )
+    await db.commit()

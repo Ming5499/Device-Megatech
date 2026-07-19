@@ -1,4 +1,4 @@
-from fastapi import Header
+from fastapi import Depends, Header
 from jose.exceptions import ExpiredSignatureError, JWTError
 
 from app.api.errors import AppError
@@ -24,3 +24,12 @@ async def get_current_employee(authorization: str | None = Header(default=None))
         raise AppError(401, "TOKEN_EXPIRED", "Token không hợp lệ")
 
     return {"id": payload["sub"], "role": payload["role"], "raw_token": token}
+
+
+def require_role(*roles: str):
+    async def _dependency(current: dict = Depends(get_current_employee)) -> dict:
+        if current["role"] not in roles:
+            raise AppError(403, "FORBIDDEN", "Token hợp lệ nhưng role không đủ quyền")
+        return current
+
+    return _dependency

@@ -143,3 +143,46 @@ async def test_refresh_with_expired_token_returns_401(client, db_session):
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+
+@pytest.mark.asyncio
+async def test_change_password_success(client, db_session):
+    await _insert_employee(db_session)
+    login_resp = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+    token = login_resp.json()["data"]["access_token"]
+
+    response = await client.patch(
+        "/api/me/password",
+        json={"current_password": "Secret@123", "new_password": "NewSecret@456"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+
+    relogin = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "NewSecret@456"})
+    assert relogin.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_change_password_wrong_current_password_returns_401(client, db_session):
+    await _insert_employee(db_session)
+    login_resp = await client.post("/api/auth/login", json={"email": "hr@company.com", "password": "Secret@123"})
+    token = login_resp.json()["data"]["access_token"]
+
+    response = await client.patch(
+        "/api/me/password",
+        json={"current_password": "WrongOldPassword", "new_password": "NewSecret@456"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+@pytest.mark.asyncio
+async def test_change_password_requires_auth(client, db_session):
+    response = await client.patch(
+        "/api/me/password", json={"current_password": "x", "new_password": "y"}
+    )
+    assert response.status_code == 401
