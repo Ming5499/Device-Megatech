@@ -4,5 +4,12 @@ from app.models.shift import Shift
 from app.models.department import Department
 from app.models.employee import Employee
 from app.models.refresh_token import RefreshToken
+from app.models.device import Device
+from app.models.device_event import DeviceEvent
+from app.models.device_command import DeviceCommand
+from app.models.attendance_record import AttendanceRecord
 
-__all__ = ["Company", "Office", "Shift", "Department", "Employee", "RefreshToken"]
+__all__ = [
+    "Company", "Office", "Shift", "Department", "Employee", "RefreshToken",
+    "Device", "DeviceEvent", "DeviceCommand", "AttendanceRecord",
+]
