@@ -24,6 +24,17 @@ async def _insert_device(db_session, serial, ip_address, port):
     return device_id
 
 
+async def _insert_device_event(db_session, device_id, event_time_utc, device_user_id="10001"):
+    await db_session.execute(
+        text(
+            "INSERT INTO device_events (id, device_id, device_user_id, event_type, event_time, raw_payload, processed) "
+            "VALUES (:id, :device_id, :duid, 'checkin', :etime, '{}'::jsonb, false)"
+        ),
+        {"id": str(uuid.uuid4()), "device_id": device_id, "duid": device_user_id, "etime": event_time_utc},
+    )
+    await db_session.commit()
+
+
 async def _login_as(client, db_session, email, role="DIRECTOR"):
     emp_id = str(uuid.uuid4())
     await db_session.execute(
@@ -264,6 +275,51 @@ async def test_device_events_list_empty_initially(client, db_session):
 
     assert response.status_code == 200
     assert response.json()["data"] == []
+
+
+@pytest.mark.asyncio
+async def test_device_events_filters_by_from_to_date_range(client, db_session):
+    from datetime import datetime, timezone
+
+    token = await _login_as(client, db_session, "director@company.com")
+    create_resp = await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "EVENTS-03"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    # Vietnam-local (UTC+7) calendar days: 2026-07-18, -19, -20. VN 00:30 on the 19th is
+    # still 2026-07-18 17:30 UTC -- this exercises the local-day boundary, not just UTC.
+    await _insert_device_event(db_session, device_id, datetime(2026, 7, 18, 10, 0, tzinfo=timezone.utc))
+    await _insert_device_event(db_session, device_id, datetime(2026, 7, 18, 17, 30, tzinfo=timezone.utc))
+    await _insert_device_event(db_session, device_id, datetime(2026, 7, 20, 10, 0, tzinfo=timezone.utc))
+
+    response = await client.get(
+        f"/api/devices/{device_id}/events",
+        params={"from": "2026-07-19", "to": "2026-07-19"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    events = response.json()["data"]
+    assert len(events) == 1
+    assert events[0]["event_time"] == "2026-07-18T17:30:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_device_events_invalid_date_format_returns_422(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    create_resp = await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "EVENTS-04"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    response = await client.get(
+        f"/api/devices/{device_id}/events",
+        params={"from": "not-a-date"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422
 
 
 @pytest.mark.asyncio

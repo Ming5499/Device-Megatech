@@ -3,7 +3,8 @@ import ipaddress
 import secrets
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date as date_type, datetime, time as time_type, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -18,6 +19,15 @@ from app.models.office import Office
 from app.schemas.device import _is_device_address
 
 ONLINE_THRESHOLD = timedelta(minutes=2)
+# docs/decisions.md (2026-07-19, [backend, jobs]): device timestamps are Vietnam local
+# time (UTC+7), matching the ADMS handshake's TimeZone=7 -- "from"/"to" date-range
+# filters on this endpoint are calendar days in that timezone, not UTC.
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _day_bounds_utc(d: date_type) -> tuple[datetime, datetime]:
+    start_local = datetime.combine(d, time_type.min, tzinfo=VN_TZ)
+    return start_local.astimezone(timezone.utc), (start_local + timedelta(days=1)).astimezone(timezone.utc)
 
 
 async def list_devices(db: AsyncSession, is_active: bool = True) -> list[Device]:
@@ -157,11 +167,23 @@ async def sync_all_users_to_device(db: AsyncSession, device_id: str) -> int:
 
 
 async def list_device_events(
-    db: AsyncSession, device_id: str, processed: bool | None = None, page: int = 1, per_page: int = 50
+    db: AsyncSession,
+    device_id: str,
+    processed: bool | None = None,
+    from_date: date_type | None = None,
+    to_date: date_type | None = None,
+    page: int = 1,
+    per_page: int = 50,
 ) -> list[DeviceEvent]:
     stmt = select(DeviceEvent).where(DeviceEvent.device_id == device_id)
     if processed is not None:
         stmt = stmt.where(DeviceEvent.processed == processed)
+    if from_date is not None:
+        start_utc, _ = _day_bounds_utc(from_date)
+        stmt = stmt.where(DeviceEvent.event_time >= start_utc)
+    if to_date is not None:
+        _, end_utc = _day_bounds_utc(to_date)
+        stmt = stmt.where(DeviceEvent.event_time < end_utc)
     stmt = stmt.order_by(DeviceEvent.event_time.desc()).offset((page - 1) * per_page).limit(per_page)
     result = await db.execute(stmt)
     return list(result.scalars().all())

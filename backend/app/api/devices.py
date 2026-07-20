@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,11 +80,15 @@ async def sync_users(
 async def list_device_events(
     device_id: str,
     processed: bool | None = None,
+    from_date: date | None = Query(default=None, alias="from"),
+    to_date: date | None = Query(default=None, alias="to"),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=50, ge=1, le=200),
     current: dict = Depends(require_role("DIRECTOR", "HR")),
     db: AsyncSession = Depends(get_db),
 ):
     await device_service.get_device_or_404(db, device_id)
-    rows = await device_service.list_device_events(db, device_id, processed=processed, page=page, per_page=per_page)
+    rows = await device_service.list_device_events(
+        db, device_id, processed=processed, from_date=from_date, to_date=to_date, page=page, per_page=per_page
+    )
     return success_response([await device_service.to_device_event_out(db, r) for r in rows])
