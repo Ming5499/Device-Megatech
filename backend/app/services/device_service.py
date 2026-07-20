@@ -1,0 +1,78 @@
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.errors import AppError
+from app.models.device import Device
+from app.models.office import Office
+
+ONLINE_THRESHOLD = timedelta(minutes=2)
+
+
+async def list_devices(db: AsyncSession, is_active: bool = True) -> list[Device]:
+    result = await db.execute(select(Device).where(Device.is_active == is_active).order_by(Device.name))
+    return list(result.scalars().all())
+
+
+async def create_device(
+    db: AsyncSession, name: str, serial_number: str, office_id: str | None, ip_address: str | None, port: int
+) -> Device:
+    device = Device(
+        id=uuid.uuid4(),
+        name=name,
+        serial_number=serial_number,
+        device_token=secrets.token_hex(32),
+        office_id=office_id,
+        ip_address=ip_address,
+        port=port,
+        last_attlog_stamp=0,
+        is_active=True,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+    db.add(device)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "uq_devices_serial" in str(exc.orig):
+            raise AppError(409, "SERIAL_EXISTS", "Serial number đã tồn tại")
+        raise
+    await db.refresh(device)
+    return device
+
+
+async def get_device_or_404(db: AsyncSession, device_id: str) -> Device:
+    device = await db.get(Device, device_id)
+    if device is None:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy thiết bị")
+    return device
+
+
+def _compute_status(device: Device) -> str:
+    if device.last_online_at is None:
+        return "offline"
+    return "online" if datetime.now(timezone.utc) - device.last_online_at < ONLINE_THRESHOLD else "offline"
+
+
+async def to_device_out(db: AsyncSession, device: Device) -> dict:
+    office = None
+    if device.office_id:
+        office_row = await db.get(Office, device.office_id)
+        if office_row:
+            office = {"id": str(office_row.id), "name": office_row.name}
+    return {
+        "id": str(device.id),
+        "name": device.name,
+        "serial_number": device.serial_number,
+        "ip_address": str(device.ip_address) if device.ip_address else None,
+        "port": device.port,
+        "office": office,
+        "last_online_at": device.last_online_at.isoformat() if device.last_online_at else None,
+        "status": _compute_status(device),
+        "firmware_version": device.firmware_version,
+    }

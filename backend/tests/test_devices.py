@@ -1,0 +1,74 @@
+import uuid
+
+import pytest
+from sqlalchemy import text
+
+from app.core.security import hash_password
+
+
+async def _login_as(client, db_session, email, role="DIRECTOR"):
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, allow_remote, is_active) "
+            "VALUES (:id, 'Test', :email, :hash, :role, false, true)"
+        ),
+        {"id": emp_id, "email": email, "hash": hash_password("Secret@123"), "role": role},
+    )
+    await db_session.commit()
+    resp = await client.post("/api/auth/login", json={"email": email, "password": "Secret@123"})
+    return resp.json()["data"]["access_token"]
+
+
+@pytest.mark.asyncio
+async def test_create_device_generates_token(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+
+    response = await client.post(
+        "/api/devices",
+        json={"name": "ZKT-CongChinh", "serial_number": "ABC12345", "ip_address": "192.168.1.100", "port": 4370},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert len(body["device_token"]) == 64
+    assert "setup_instructions" in body
+
+
+@pytest.mark.asyncio
+async def test_create_device_duplicate_serial_returns_409(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "DUP001"}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    response = await client.post(
+        "/api/devices", json={"name": "B", "serial_number": "DUP001"}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "SERIAL_EXISTS"
+
+
+@pytest.mark.asyncio
+async def test_list_devices_shows_offline_status_by_default(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "STATUS001"}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    response = await client.get("/api/devices", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    devices = response.json()["data"]
+    assert any(d["serial_number"] == "STATUS001" and d["status"] == "offline" for d in devices)
+
+
+@pytest.mark.asyncio
+async def test_list_devices_employee_role_forbidden(client, db_session):
+    token = await _login_as(client, db_session, "emp@company.com", role="EMPLOYEE")
+
+    response = await client.get("/api/devices", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403
