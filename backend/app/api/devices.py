@@ -74,3 +74,17 @@ async def sync_users(
     await device_service.get_device_or_404(db, device_id)
     count = await device_service.sync_all_users_to_device(db, device_id)
     return success_response({"queued_commands": count, "message": f"{count} lệnh đồng bộ đã được xếp vào queue"})
+
+
+@router.get("/{device_id}/events")
+async def list_device_events(
+    device_id: str,
+    processed: bool | None = None,
+    page: int = 1,
+    per_page: int = 50,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    await device_service.get_device_or_404(db, device_id)
+    rows = await device_service.list_device_events(db, device_id, processed=processed, page=page, per_page=per_page)
+    return success_response([await device_service.to_device_event_out(db, r) for r in rows])

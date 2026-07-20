@@ -248,3 +248,19 @@ async def test_sync_users_queues_one_command_per_active_employee(client, db_sess
     assert response.status_code == 200
     # At least the 2 employees just created (director@company.com has no device_user_id, not counted)
     assert response.json()["data"]["queued_commands"] >= 2
+
+
+@pytest.mark.asyncio
+async def test_device_events_list_empty_initially(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    create_resp = await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "EVENTS-01"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    response = await client.get(
+        f"/api/devices/{device_id}/events", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"] == []

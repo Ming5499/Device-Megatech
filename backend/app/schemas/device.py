@@ -60,3 +60,13 @@ class DeviceCreateOut(BaseModel):
     id: str
     device_token: str
     setup_instructions: str
+
+
+class DeviceEventOut(BaseModel):
+    id: str
+    device_user_id: str
+    employee_name: str | None
+    event_type: str
+    event_time: str
+    verify_mode: str | None
+    processed: bool

@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import AppError
 from app.models.device import Device
 from app.models.device_command import DeviceCommand
+from app.models.device_event import DeviceEvent
 from app.models.employee import Employee
 from app.models.office import Office
 from app.schemas.device import _is_device_address
@@ -153,3 +154,30 @@ async def sync_all_users_to_device(db: AsyncSession, device_id: str) -> int:
         await sync_user_to_device(db, device_id, employee)
     await db.commit()
     return len(employees)
+
+
+async def list_device_events(
+    db: AsyncSession, device_id: str, processed: bool | None = None, page: int = 1, per_page: int = 50
+) -> list[DeviceEvent]:
+    stmt = select(DeviceEvent).where(DeviceEvent.device_id == device_id)
+    if processed is not None:
+        stmt = stmt.where(DeviceEvent.processed == processed)
+    stmt = stmt.order_by(DeviceEvent.event_time.desc()).offset((page - 1) * per_page).limit(per_page)
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def to_device_event_out(db: AsyncSession, event: DeviceEvent) -> dict:
+    emp_result = await db.execute(
+        select(Employee).where(Employee.device_user_id == event.device_user_id)
+    )
+    employee = emp_result.scalar_one_or_none()
+    return {
+        "id": str(event.id),
+        "device_user_id": event.device_user_id,
+        "employee_name": employee.full_name if employee else None,
+        "event_type": event.event_type,
+        "event_time": event.event_time.isoformat(),
+        "verify_mode": event.verify_mode,
+        "processed": event.processed,
+    }
