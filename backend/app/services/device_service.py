@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import secrets
 import time
 import uuid
@@ -85,8 +86,19 @@ async def to_device_out(db: AsyncSession, device: Device) -> dict:
     }
 
 
+def _is_pingable_address(ip_address) -> bool:
+    try:
+        ip = ipaddress.ip_address(str(ip_address))
+    except ValueError:
+        return False
+    return not (ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved)
+
+
 async def ping_device(device: Device, timeout: float = 3.0) -> tuple[bool, float | None]:
-    if not device.ip_address:
+    # Defense in depth: DeviceCreate already rejects loopback/link-local/multicast at
+    # input time, but this re-checks before opening any socket in case ip_address ever
+    # reaches the DB another way (a future update endpoint, direct DB edit, seed data).
+    if not device.ip_address or not _is_pingable_address(device.ip_address):
         return False, None
     start = time.monotonic()
     try:
