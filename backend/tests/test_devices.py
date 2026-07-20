@@ -52,6 +52,33 @@ async def test_create_device_duplicate_serial_returns_409(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_create_device_invalid_office_id_returns_404(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+
+    response = await client.post(
+        "/api/devices",
+        json={"name": "A", "serial_number": "NOOFFICE001", "office_id": str(uuid.uuid4())},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "OFFICE_NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_create_device_port_out_of_range_returns_422(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+
+    response = await client.post(
+        "/api/devices",
+        json={"name": "A", "serial_number": "BADPORT001", "port": 70000},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_list_devices_shows_offline_status_by_default(client, db_session):
     token = await _login_as(client, db_session, "director@company.com")
     await client.post(

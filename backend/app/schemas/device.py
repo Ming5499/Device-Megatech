@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.employee import RefOut
 
@@ -8,7 +8,7 @@ class DeviceCreate(BaseModel):
     serial_number: str
     office_id: str | None = None
     ip_address: str | None = None
-    port: int = 4370
+    port: int = Field(default=4370, ge=1, le=65535)
 
 
 class DeviceOut(BaseModel):

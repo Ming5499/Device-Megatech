@@ -21,6 +21,11 @@ async def list_devices(db: AsyncSession, is_active: bool = True) -> list[Device]
 async def create_device(
     db: AsyncSession, name: str, serial_number: str, office_id: str | None, ip_address: str | None, port: int
 ) -> Device:
+    if office_id is not None:
+        office = await db.get(Office, office_id)
+        if office is None:
+            raise AppError(404, "OFFICE_NOT_FOUND", "Không tìm thấy cơ sở")
+
     device = Device(
         id=uuid.uuid4(),
         name=name,
