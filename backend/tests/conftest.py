@@ -1,5 +1,4 @@
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
@@ -7,7 +6,6 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
 from app.core.config import settings
-from app.core.redis_client import get_redis
 from app.db.deps import get_db
 from app.main import app
 
@@ -38,34 +36,9 @@ async def db_session():
 
 
 @pytest_asyncio.fixture
-async def client(db_session, monkeypatch):
+async def client(db_session):
     async def _get_db_override():
         yield db_session
-
-    # Mock Redis for tests - tracks blacklisted tokens
-    class MockRedis:
-        def __init__(self):
-            self.blacklist = {}
-
-        async def exists(self, key: str) -> bool:
-            return key in self.blacklist
-
-        async def set(self, key: str, value: str = None, ex: int = None) -> None:
-            self.blacklist[key] = True
-
-        async def expire(self, key: str, seconds: int) -> None:
-            pass
-
-        async def flushdb(self) -> None:
-            self.blacklist.clear()
-
-    mock_redis_instance = MockRedis()
-
-    def mock_get_redis():
-        return mock_redis_instance
-
-    monkeypatch.setattr("app.api.deps.get_redis", mock_get_redis)
-    monkeypatch.setattr("app.api.auth.get_redis", mock_get_redis)
 
     app.dependency_overrides[get_db] = _get_db_override
     transport = ASGITransport(app=app)
@@ -80,8 +53,4 @@ async def _flush_redis():
 
     r = get_redis()
     yield
-    try:
-        await r.flushdb()
-    except Exception:
-        # Redis might not be available in test environment
-        pass
+    await r.flushdb()
