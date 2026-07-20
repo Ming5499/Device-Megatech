@@ -9,6 +9,7 @@ from app.api.employees import router as employees_router
 from app.api.errors import AppError
 from app.api.offices import router as offices_router
 from app.api.shifts import router as shifts_router
+from app.api.webhook import router as webhook_router
 from app.db.base import engine
 from app.schemas.common import error_response
 
@@ -20,6 +21,7 @@ app.include_router(departments_router)
 app.include_router(offices_router)
 app.include_router(shifts_router)
 app.include_router(devices_router)
+app.include_router(webhook_router)
 
 
 @app.exception_handler(AppError)
