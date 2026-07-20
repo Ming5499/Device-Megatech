@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,3 +52,25 @@ async def ping_device(
     if not reachable:
         response.status_code = 503
     return success_response({"reachable": reachable, "latency_ms": latency_ms})
+
+
+@router.post("/{device_id}/sync-time")
+async def sync_time(
+    device_id: str,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    await device_service.get_device_or_404(db, device_id)
+    cmd = await device_service.sync_device_time(db, device_id)
+    return success_response({"command_id": cmd.id, "server_time": datetime.now(timezone.utc).isoformat()})
+
+
+@router.post("/{device_id}/sync-users")
+async def sync_users(
+    device_id: str,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    await device_service.get_device_or_404(db, device_id)
+    count = await device_service.sync_all_users_to_device(db, device_id)
+    return success_response({"queued_commands": count, "message": f"{count} lệnh đồng bộ đã được xếp vào queue"})

@@ -196,3 +196,55 @@ async def test_ping_unreachable_device_returns_503(client, db_session):
     assert response.status_code == 503
     body = response.json()["data"]
     assert body["reachable"] is False
+
+
+@pytest.mark.asyncio
+async def test_sync_time_queues_command(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    create_resp = await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "SYNC-TIME-01"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    response = await client.post(
+        f"/api/devices/{device_id}/sync-time", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert "command_id" in body
+    assert "server_time" in body
+
+
+@pytest.mark.asyncio
+async def test_sync_users_queues_one_command_per_active_employee(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    create_resp = await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "SYNC-USERS-01"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    await client.post(
+        "/api/employees",
+        json={
+            "full_name": "Emp A", "email": "empa@company.com", "password": "x", "role": "EMPLOYEE",
+            "device_user_id": "10001",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    await client.post(
+        "/api/employees",
+        json={
+            "full_name": "Emp B", "email": "empb@company.com", "password": "x", "role": "EMPLOYEE",
+            "device_user_id": "10002",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    response = await client.post(
+        f"/api/devices/{device_id}/sync-users", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    # At least the 2 employees just created (director@company.com has no device_user_id, not counted)
+    assert response.json()["data"]["queued_commands"] >= 2

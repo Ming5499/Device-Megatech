@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
 from app.models.device import Device
+from app.models.device_command import DeviceCommand
+from app.models.employee import Employee
 from app.models.office import Office
 from app.schemas.device import _is_device_address
 
@@ -112,3 +114,42 @@ async def ping_device(device: Device, timeout: float = 3.0) -> tuple[bool, float
         return True, round(latency_ms, 1)
     except (OSError, asyncio.TimeoutError):
         return False, None
+
+
+async def enqueue_command(db: AsyncSession, device_id: str, command_text: str) -> DeviceCommand:
+    cmd = DeviceCommand(
+        device_id=device_id,
+        command_text=command_text,
+        status="pending",
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(cmd)
+    await db.flush()
+    return cmd
+
+
+async def sync_device_time(db: AsyncSession, device_id: str) -> DeviceCommand:
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    cmd = await enqueue_command(db, device_id, f"DATE TIME:{now_str}")
+    await db.commit()
+    return cmd
+
+
+async def sync_user_to_device(db: AsyncSession, device_id: str, employee: Employee) -> DeviceCommand:
+    command_text = (
+        f"DATA SETUP User\n"
+        f"Pin={employee.device_user_id}\tName={employee.full_name}\t"
+        f"Password=\tCard=0\tGroup=1\tTimeZone=0\tPrivelege=0\tVerify=0"
+    )
+    return await enqueue_command(db, device_id, command_text)
+
+
+async def sync_all_users_to_device(db: AsyncSession, device_id: str) -> int:
+    result = await db.execute(
+        select(Employee).where(Employee.is_active == True, Employee.device_user_id.is_not(None))  # noqa: E712
+    )
+    employees = result.scalars().all()
+    for employee in employees:
+        await sync_user_to_device(db, device_id, employee)
+    await db.commit()
+    return len(employees)
