@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 import pytest
@@ -101,12 +102,13 @@ async def test_list_devices_employee_role_forbidden(client, db_session):
     assert response.status_code == 403
 
 
-import asyncio
-
-
 @pytest.mark.asyncio
 async def test_ping_reachable_device_returns_latency(client, db_session):
-    server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+    # client_connected_cb must close the writer -- on Windows, a connection whose
+    # server side never closes leaves server.wait_closed() (in the finally block
+    # below) hanging forever (confirmed via isolated repro; ping_device() itself
+    # is unaffected -- the client side connects and closes cleanly).
+    server = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
 
     try:
