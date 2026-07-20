@@ -264,3 +264,20 @@ async def test_device_events_list_empty_initially(client, db_session):
 
     assert response.status_code == 200
     assert response.json()["data"] == []
+
+
+@pytest.mark.asyncio
+async def test_device_events_per_page_over_limit_returns_422(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    create_resp = await client.post(
+        "/api/devices", json={"name": "A", "serial_number": "EVENTS-02"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    response = await client.get(
+        f"/api/devices/{device_id}/events",
+        params={"per_page": 100000},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422

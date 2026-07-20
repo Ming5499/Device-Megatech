@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_role
@@ -80,8 +80,8 @@ async def sync_users(
 async def list_device_events(
     device_id: str,
     processed: bool | None = None,
-    page: int = 1,
-    per_page: int = 50,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
     current: dict = Depends(require_role("DIRECTOR", "HR")),
     db: AsyncSession = Depends(get_db),
 ):
