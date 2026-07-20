@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_role
@@ -36,3 +36,17 @@ async def create_device(
             "setup_instructions": f"Cấu hình ADMS: Server=<domain>, Port=80, Token={device.device_token}",
         }
     )
+
+
+@router.post("/{device_id}/ping")
+async def ping_device(
+    device_id: str,
+    response: Response,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    device = await device_service.get_device_or_404(db, device_id)
+    reachable, latency_ms = await device_service.ping_device(device)
+    if not reachable:
+        response.status_code = 503
+    return success_response({"reachable": reachable, "latency_ms": latency_ms})

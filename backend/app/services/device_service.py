@@ -1,4 +1,6 @@
+import asyncio
 import secrets
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -81,3 +83,19 @@ async def to_device_out(db: AsyncSession, device: Device) -> dict:
         "status": _compute_status(device),
         "firmware_version": device.firmware_version,
     }
+
+
+async def ping_device(device: Device, timeout: float = 3.0) -> tuple[bool, float | None]:
+    if not device.ip_address:
+        return False, None
+    start = time.monotonic()
+    try:
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(str(device.ip_address), device.port), timeout=timeout
+        )
+        latency_ms = (time.monotonic() - start) * 1000
+        writer.close()
+        await writer.wait_closed()
+        return True, round(latency_ms, 1)
+    except (OSError, asyncio.TimeoutError):
+        return False, None

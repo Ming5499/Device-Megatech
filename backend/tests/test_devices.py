@@ -99,3 +99,48 @@ async def test_list_devices_employee_role_forbidden(client, db_session):
     response = await client.get("/api/devices", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 403
+
+
+import asyncio
+
+
+@pytest.mark.asyncio
+async def test_ping_reachable_device_returns_latency(client, db_session):
+    server = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+
+    try:
+        token = await _login_as(client, db_session, "director@company.com")
+        create_resp = await client.post(
+            "/api/devices",
+            json={"name": "Local", "serial_number": "PING-OK", "ip_address": "127.0.0.1", "port": port},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        device_id = create_resp.json()["data"]["id"]
+
+        response = await client.post(f"/api/devices/{device_id}/ping", headers={"Authorization": f"Bearer {token}"})
+
+        assert response.status_code == 200
+        body = response.json()["data"]
+        assert body["reachable"] is True
+        assert body["latency_ms"] >= 0
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_ping_unreachable_device_returns_503(client, db_session):
+    token = await _login_as(client, db_session, "director@company.com")
+    create_resp = await client.post(
+        "/api/devices",
+        json={"name": "Nowhere", "serial_number": "PING-FAIL", "ip_address": "127.0.0.1", "port": 1},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    response = await client.post(f"/api/devices/{device_id}/ping", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 503
+    body = response.json()["data"]
+    assert body["reachable"] is False
