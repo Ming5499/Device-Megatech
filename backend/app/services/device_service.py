@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import AppError
 from app.models.device import Device
 from app.models.office import Office
+from app.schemas.device import _is_device_address
 
 ONLINE_THRESHOLD = timedelta(minutes=2)
 
@@ -91,7 +92,7 @@ def _is_pingable_address(ip_address) -> bool:
         ip = ipaddress.ip_address(str(ip_address))
     except ValueError:
         return False
-    return not (ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved)
+    return _is_device_address(ip)
 
 
 async def ping_device(device: Device, timeout: float = 3.0) -> tuple[bool, float | None]:

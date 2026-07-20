@@ -9,10 +9,9 @@ from app.core.security import hash_password
 
 
 async def _insert_device(db_session, serial, ip_address, port):
-    # Bypasses DeviceCreate's loopback/link-local/multicast validation on purpose --
-    # this helper exists specifically for ping tests, which need a real listener on
-    # 127.0.0.1 to simulate "device is reachable" without a second machine. Real
-    # devices can never legitimately be created with such an address via the API.
+    # Bypasses the POST /api/devices endpoint on purpose -- used by the ping tests so
+    # they stay decoupled from device-creation business rules and can focus purely on
+    # ping_device()'s own TCP-reachability behavior.
     device_id = str(uuid.uuid4())
     await db_session.execute(
         text(
