@@ -46,3 +46,43 @@ async def test_handshake_unknown_serial_returns_401(client, db_session):
     response = await client.get("/iclock/cdata", params={"SN": "NOTREGISTERED"})
 
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_attlog_push_creates_device_events(client, db_session):
+    device_id = await _insert_device(db_session, serial="ATTLOG001")
+
+    body = "ATTLOG\n12345\t2026-07-20 08:22:05\t0\t15\t0\t0\n12346\t2026-07-20 08:23:11\t0\t1\t0\t0\n"
+    response = await client.post(
+        "/iclock/cdata", params={"SN": "ATTLOG001", "table": "ATTLOG", "Stamp": 0}, content=body.encode()
+    )
+
+    assert response.status_code == 200
+    assert response.text.strip() == "OK: 2"
+
+    result = await db_session.execute(text("SELECT COUNT(*) FROM device_events WHERE device_id = :id"), {"id": device_id})
+    assert result.scalar_one() == 2
+
+
+@pytest.mark.asyncio
+async def test_attlog_push_maps_status_and_verify_correctly(client, db_session):
+    await _insert_device(db_session, serial="ATTLOG002")
+
+    body = "ATTLOG\n55001\t2026-07-20 08:22:05\t0\t15\t0\t0\n55001\t2026-07-20 17:30:00\t1\t1\t0\t0\n"
+    await client.post("/iclock/cdata", params={"SN": "ATTLOG002"}, content=body.encode())
+
+    result = await db_session.execute(
+        text("SELECT event_type, verify_mode FROM device_events WHERE device_user_id = '55001' ORDER BY event_time")
+    )
+    rows = result.fetchall()
+    assert rows[0].event_type == "checkin"
+    assert rows[0].verify_mode == "face"
+    assert rows[1].event_type == "checkout"
+    assert rows[1].verify_mode == "fingerprint"
+
+
+@pytest.mark.asyncio
+async def test_attlog_push_unknown_device_returns_error(client, db_session):
+    response = await client.post("/iclock/cdata", params={"SN": "NOTREGISTERED"}, content=b"ATTLOG\n")
+
+    assert response.text.strip() == "ERROR"
