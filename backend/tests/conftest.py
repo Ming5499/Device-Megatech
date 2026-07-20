@@ -54,3 +54,26 @@ async def _flush_redis():
     r = get_redis()
     yield
     await r.flushdb()
+
+
+@pytest_asyncio.fixture
+async def real_commit_session():
+    # Unlike db_session (savepoint + rollback, same-connection-only visibility), this session
+    # commits for real against fuwa_db_test -- required so the separate `rq worker` OS process
+    # this task's test spawns can see the rows. Because nothing here is rolled back, the test
+    # using this fixture is responsible for deleting exactly the rows it created.
+    async with TestSessionLocal() as session:
+        yield session
+        await session.close()
+
+
+@pytest_asyncio.fixture
+async def real_commit_client(real_commit_session):
+    async def _get_db_override():
+        yield real_commit_session
+
+    app.dependency_overrides[get_db] = _get_db_override
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        yield ac
+    app.dependency_overrides.clear()
