@@ -8,8 +8,9 @@ from app.models.device import Device
 from app.models.device_event import DeviceEvent
 from app.models.device_command import DeviceCommand
 from app.models.attendance_record import AttendanceRecord
+from app.models.audit_log import AuditLog
 
 __all__ = [
     "Company", "Office", "Shift", "Department", "Employee", "RefreshToken",
-    "Device", "DeviceEvent", "DeviceCommand", "AttendanceRecord",
+    "Device", "DeviceEvent", "DeviceCommand", "AttendanceRecord", "AuditLog",
 ]
