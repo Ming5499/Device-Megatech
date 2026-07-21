@@ -118,6 +118,41 @@ async def test_daily_omits_employee_on_day_off(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_daily_shows_historical_record_after_employee_reassigned_to_different_shift(client, db_session):
+    # docs/fuwa_ams_erd.sql: attendance_records.shift_id is a snapshot at check-in time and must
+    # not be reinterpreted against the employee's *current* shift. Old shift covers today
+    # (working_days=all 7); new shift explicitly does NOT (working_days="{}") -- if shift
+    # context were wrongly resolved from the employee's current assignment, this record would
+    # be silently dropped (working-day gate) instead of shown under its original shift.
+    token, _ = await _login_as(client, db_session, "director-daily4@company.com")
+    old_shift_id = await _insert_shift(db_session, working_days="{1,2,3,4,5,6,7}")
+    new_shift_id = await _insert_shift(db_session, working_days="{}")
+    emp_id = await _insert_employee(db_session, old_shift_id, full_name="Da Doi Ca")
+    today = date.today()
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite')"
+        ),
+        {"emp": emp_id, "shift": old_shift_id, "date": today, "checkin": datetime.now(timezone.utc)},
+    )
+    await db_session.execute(
+        text("UPDATE employees SET shift_id = :new_shift WHERE id = :id"), {"new_shift": new_shift_id, "id": emp_id}
+    )
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/attendance/daily", params={"date": today.isoformat()}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    row = next(r for r in rows if r["employee"]["full_name"] == "Da Doi Ca")
+    assert row["id"] is not None
+    assert row["status"] == "on_time"
+
+
+@pytest.mark.asyncio
 async def test_daily_self_service_only_sees_own_record(client, db_session):
     shift_id = await _insert_shift(db_session)
     today = date.today()

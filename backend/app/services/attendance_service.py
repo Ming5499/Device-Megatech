@@ -50,10 +50,6 @@ async def _attendance_rows_for_date(
     if not employees:
         return []
 
-    shift_ids = {e.shift_id for e in employees}
-    shifts = (await db.execute(select(Shift).where(Shift.id.in_(shift_ids)))).scalars().all()
-    shift_by_id = {s.id: s for s in shifts}
-
     dept_ids = {e.department_id for e in employees if e.department_id is not None}
     departments = (
         (await db.execute(select(Department).where(Department.id.in_(dept_ids)))).scalars().all() if dept_ids else []
@@ -68,37 +64,58 @@ async def _attendance_rows_for_date(
             )
         )
     ).scalars().all()
-    record_by_emp = {r.employee_id: r for r in records}
+    records_by_emp: dict = {}
+    for r in records:
+        records_by_emp.setdefault(r.employee_id, []).append(r)
+
+    # docs/fuwa_ams_erd.sql: attendance_records.shift_id is a snapshot of the shift in effect
+    # at check-in time ("Không thay đổi khi ca bị sửa sau") -- it must NOT be re-resolved
+    # against the employee's current shift assignment, which may have changed since. So shift
+    # context comes from two different sources depending on whether a record exists: the
+    # record's own shift_id when one exists, or the employee's current shift_id only when
+    # deciding whether to synthesize "absent" for a day with no record at all.
+    shift_ids = {e.shift_id for e in employees} | {r.shift_id for r in records}
+    shifts = (await db.execute(select(Shift).where(Shift.id.in_(shift_ids)))).scalars().all() if shift_ids else []
+    shift_by_id = {s.id: s for s in shifts}
 
     isoweekday = query_date.isoweekday()
     rows = []
     for emp in employees:
-        shift = shift_by_id.get(emp.shift_id)
-        if shift is None or isoweekday not in shift.working_days:
-            continue
-        record = record_by_emp.get(emp.id)
         dept = dept_by_id.get(emp.department_id) if emp.department_id else None
         employee_ref = {"id": str(emp.id), "full_name": emp.full_name, "department": dept.name if dept else None}
-        shift_ref = {"name": shift.name, "start_time": shift.start_time.strftime("%H:%M")}
-        if record is not None:
-            rows.append(
-                {
-                    "id": str(record.id),
-                    "employee": employee_ref,
-                    "shift": shift_ref,
-                    "date": query_date.isoformat(),
-                    "check_in_time": record.check_in_time.isoformat() if record.check_in_time else None,
-                    "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
-                    "status": record.status,
-                    "type": record.type,
-                }
-            )
+        emp_records = records_by_emp.get(emp.id)
+
+        if emp_records:
+            # A real record's existence is itself evidence the day was worked -- always shown,
+            # regardless of the employee's *current* shift/working_days, using each record's
+            # own snapshotted shift for display. uq_attendance_per_shift_day is unique per
+            # (employee, shift, date), not per (employee, date), so more than one row per
+            # employee per day is possible (e.g. reassigned to a different shift same day) --
+            # each becomes its own row here rather than being collapsed to one.
+            for record in emp_records:
+                shift = shift_by_id.get(record.shift_id)
+                shift_ref = {"name": shift.name, "start_time": shift.start_time.strftime("%H:%M")} if shift else None
+                rows.append(
+                    {
+                        "id": str(record.id),
+                        "employee": employee_ref,
+                        "shift": shift_ref,
+                        "date": query_date.isoformat(),
+                        "check_in_time": record.check_in_time.isoformat() if record.check_in_time else None,
+                        "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
+                        "status": record.status,
+                        "type": record.type,
+                    }
+                )
         else:
+            shift = shift_by_id.get(emp.shift_id)
+            if shift is None or isoweekday not in shift.working_days:
+                continue
             rows.append(
                 {
                     "id": None,
                     "employee": employee_ref,
-                    "shift": shift_ref,
+                    "shift": {"name": shift.name, "start_time": shift.start_time.strftime("%H:%M")},
                     "date": query_date.isoformat(),
                     "check_in_time": None,
                     "check_out_time": None,
