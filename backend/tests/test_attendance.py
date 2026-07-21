@@ -1,0 +1,146 @@
+import uuid
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+from sqlalchemy import text
+
+from app.core.security import hash_password
+
+
+async def _login_as(client, db_session, email, role="DIRECTOR"):
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, allow_remote, is_active) "
+            "VALUES (:id, 'Test', :email, :hash, :role, false, true)"
+        ),
+        {"id": emp_id, "email": email, "hash": hash_password("Secret@123"), "role": role},
+    )
+    await db_session.commit()
+    resp = await client.post("/api/auth/login", json={"email": email, "password": "Secret@123"})
+    return resp.json()["data"]["access_token"], emp_id
+
+
+async def _insert_shift(db_session, working_days="{1,2,3,4,5,6,7}", start="00:00", end="23:59", tolerance=600):
+    # NOTE: asyncpg (unlike psycopg2) infers bind-parameter wire types from the
+    # target column and requires a native Python object to encode them -- a raw
+    # str bound against a TIME/INTEGER[] column fails with a DataError even with
+    # an explicit SQL CAST(...), since the cast still resolves the parameter's
+    # wire type to TIME/INTEGER[] rather than TEXT. So we parse the convenience
+    # string params into native types here before binding.
+    shift_id = str(uuid.uuid4())
+    start_time = datetime.strptime(start, "%H:%M").time()
+    end_time = datetime.strptime(end, "%H:%M").time()
+    wd_list = [int(d) for d in working_days.strip("{}").split(",") if d]
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days) "
+            "VALUES (:id, 'Test Shift', :start, :end, :tol, :wd)"
+        ),
+        {"id": shift_id, "start": start_time, "end": end_time, "tol": tolerance, "wd": wd_list},
+    )
+    await db_session.commit()
+    return shift_id
+
+
+async def _insert_employee(db_session, shift_id, full_name="Test Employee", email=None, device_user_id=None):
+    emp_id = str(uuid.uuid4())
+    email = email or f"{uuid.uuid4().hex[:8]}@company.com"
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, device_user_id, allow_remote, is_active) "
+            "VALUES (:id, :name, :email, 'x', 'EMPLOYEE', :shift_id, :duid, false, true)"
+        ),
+        {"id": emp_id, "name": full_name, "email": email, "shift_id": shift_id, "duid": device_user_id},
+    )
+    await db_session.commit()
+    return emp_id
+
+
+@pytest.mark.asyncio
+async def test_daily_shows_real_record_for_employee_with_checkin(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-daily1@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Co Checkin")
+    today = date.today()
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite')"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today, "checkin": datetime.now(timezone.utc)},
+    )
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/attendance/daily", params={"date": today.isoformat()}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    row = next(r for r in rows if r["employee"]["full_name"] == "Co Checkin")
+    assert row["status"] == "on_time"
+    assert row["id"] is not None
+
+
+@pytest.mark.asyncio
+async def test_daily_synthesizes_absent_for_working_day_no_checkin(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-daily2@company.com")
+    shift_id = await _insert_shift(db_session)
+    await _insert_employee(db_session, shift_id, full_name="Vang Mat")
+    today = date.today()
+
+    response = await client.get(
+        "/api/attendance/daily", params={"date": today.isoformat()}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    row = next(r for r in rows if r["employee"]["full_name"] == "Vang Mat")
+    assert row["status"] == "absent"
+    assert row["id"] is None
+
+
+@pytest.mark.asyncio
+async def test_daily_omits_employee_on_day_off(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-daily3@company.com")
+    shift_id = await _insert_shift(db_session, working_days="{}")
+    await _insert_employee(db_session, shift_id, full_name="Ngay Nghi")
+    today = date.today()
+
+    response = await client.get(
+        "/api/attendance/daily", params={"date": today.isoformat()}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    assert not any(r["employee"]["full_name"] == "Ngay Nghi" for r in rows)
+
+
+@pytest.mark.asyncio
+async def test_daily_self_service_only_sees_own_record(client, db_session):
+    shift_id = await _insert_shift(db_session)
+    today = date.today()
+
+    other_emp_id = await _insert_employee(db_session, shift_id, full_name="Nguoi Khac")
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite')"
+        ),
+        {"emp": other_emp_id, "shift": shift_id, "date": today, "checkin": datetime.now(timezone.utc)},
+    )
+    await db_session.commit()
+
+    token, self_emp_id = await _login_as(client, db_session, "self-daily@company.com", role="EMPLOYEE")
+    await db_session.execute(text("UPDATE employees SET shift_id = :shift WHERE id = :id"), {"shift": shift_id, "id": self_emp_id})
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/attendance/daily", params={"date": today.isoformat()}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    rows = response.json()["data"]
+    assert all(r["employee"]["id"] == self_emp_id for r in rows)
+    assert not any(r["employee"]["id"] == other_emp_id for r in rows)

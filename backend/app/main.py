@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.api.attendance import router as attendance_router
 from app.api.auth import me_router, router as auth_router
 from app.api.dashboard import router as dashboard_router
 from app.api.departments import router as departments_router
@@ -24,6 +25,7 @@ app.include_router(shifts_router)
 app.include_router(devices_router)
 app.include_router(webhook_router)
 app.include_router(dashboard_router)
+app.include_router(attendance_router)
 
 
 @app.exception_handler(AppError)
