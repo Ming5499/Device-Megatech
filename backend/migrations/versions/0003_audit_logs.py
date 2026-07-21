@@ -39,6 +39,23 @@ def upgrade() -> None:
     op.execute("CREATE INDEX idx_audit_table_record ON audit_logs (table_name, record_id)")
     op.execute("CREATE INDEX idx_audit_changed_at ON audit_logs (changed_at DESC)")
 
+    # ERD §14: "Revoke UPDATE/DELETE từ app user sau khi tạo" -- immutable audit trail, tamper-
+    # resistant even if the app's own DB credentials are compromised. CURRENT_USER (not a
+    # hardcoded role name) targets whichever role runs this migration -- by this project's
+    # convention that's the same role the app connects as at runtime. Table ownership (DROP,
+    # ALTER) is unaffected by this REVOKE.
+    #
+    # DELETE-only, not UPDATE: audit_logs.changed_by REFERENCES employees(id) ON DELETE SET
+    # NULL, and Postgres enforces that SET NULL action as an internal UPDATE on audit_logs --
+    # which requires the deleting role to hold UPDATE privilege on audit_logs, independent of
+    # whether any row actually references the employee being deleted. Revoking UPDATE here
+    # breaks every employees DELETE (confirmed: broke a test that hard-deletes a throwaway
+    # employee). Revoking DELETE alone still blocks outright destruction of audit rows while
+    # leaving that FK action able to fire. See docs/decisions.md, [database, security],
+    # 2026-07-21, for the full tradeoff (an UPDATE could still rewrite old_values/new_values --
+    # weaker than full immutability, but doesn't break employee deletion).
+    op.execute("REVOKE DELETE ON audit_logs FROM CURRENT_USER")
+
 
 def downgrade() -> None:
     op.execute("DROP TABLE IF EXISTS audit_logs")
