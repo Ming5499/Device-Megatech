@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_employee
 from app.db.deps import get_db
+from app.schemas.common import success_response
 from app.services import attendance_service
 
 router = APIRouter(prefix="/api/attendance", tags=["attendance"])
@@ -46,3 +47,13 @@ async def get_calendar(
         effective_dept_id, effective_shift_id, effective_emp_id = None, None, current["id"]
     result = await attendance_service.get_calendar(db, month, year, effective_dept_id, effective_shift_id, effective_emp_id)
     return {"success": True, "data": result}
+
+
+@router.get("/{record_id}")
+async def get_detail(
+    record_id: str,
+    current: dict = Depends(get_current_employee),
+    db: AsyncSession = Depends(get_db),
+):
+    detail = await attendance_service.get_attendance_detail(db, record_id, current["role"], current["id"])
+    return success_response(detail)

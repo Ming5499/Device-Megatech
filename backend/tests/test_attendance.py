@@ -232,3 +232,60 @@ async def test_calendar_self_service_ignores_emp_id_param(client, db_session):
     assert response.status_code == 200
     employee_ids = [e["id"] for e in response.json()["data"]["employees"]]
     assert other_emp_id not in employee_ids
+
+
+@pytest.mark.asyncio
+async def test_get_detail_returns_full_record(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-detail1@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Chi Tiet")
+    today = date.today()
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite') RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today, "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["employee"]["full_name"] == "Chi Tiet"
+    assert data["status"] == "on_time"
+
+
+@pytest.mark.asyncio
+async def test_get_detail_not_found_returns_404(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-detail2@company.com")
+
+    response = await client.get(
+        f"/api/attendance/{uuid.uuid4()}", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_detail_employee_viewing_others_record_returns_403(client, db_session):
+    shift_id = await _insert_shift(db_session)
+    other_emp_id = await _insert_employee(db_session, shift_id, full_name="Nguoi Khac Detail")
+    today = date.today()
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite') RETURNING id"
+        ),
+        {"emp": other_emp_id, "shift": shift_id, "date": today, "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    token, _ = await _login_as(client, db_session, "self-detail@company.com", role="EMPLOYEE")
+
+    response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403

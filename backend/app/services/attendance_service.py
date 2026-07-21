@@ -4,8 +4,11 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import AppError
 from app.models.attendance_record import AttendanceRecord
 from app.models.department import Department
+from app.models.device import Device
+from app.models.device_event import DeviceEvent
 from app.models.employee import Employee
 from app.models.shift import Shift
 
@@ -175,4 +178,39 @@ async def get_calendar(
         "year": year,
         "working_days": sorted(working_days_set),
         "employees": list(employees_map.values()),
+    }
+
+
+async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: str, current_emp_id: str) -> dict:
+    record = await db.get(AttendanceRecord, record_id)
+    if record is None:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy bản ghi chấm công")
+    if current_role in ("EMPLOYEE", "GUARD") and str(record.employee_id) != current_emp_id:
+        raise AppError(403, "FORBIDDEN", "Không có quyền xem bản ghi của người khác")
+
+    employee = await db.get(Employee, record.employee_id)
+    shift = await db.get(Shift, record.shift_id)
+    device = None
+    if record.source_event_id is not None:
+        event = await db.get(DeviceEvent, record.source_event_id)
+        if event is not None:
+            device_row = await db.get(Device, event.device_id)
+            if device_row is not None:
+                device = {"id": str(device_row.id), "name": device_row.name}
+
+    return {
+        "id": str(record.id),
+        "employee": {"id": str(employee.id), "full_name": employee.full_name},
+        "shift": {
+            "name": shift.name,
+            "start_time": shift.start_time.strftime("%H:%M"),
+            "end_time": shift.end_time.strftime("%H:%M"),
+        },
+        "date": record.date.isoformat(),
+        "check_in_time": record.check_in_time.isoformat() if record.check_in_time else None,
+        "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
+        "status": record.status,
+        "type": record.type,
+        "device": device,
+        "note": record.note,
     }
