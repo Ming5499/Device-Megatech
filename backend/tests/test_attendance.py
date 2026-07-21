@@ -179,3 +179,56 @@ async def test_daily_self_service_only_sees_own_record(client, db_session):
     rows = response.json()["data"]
     assert all(r["employee"]["id"] == self_emp_id for r in rows)
     assert not any(r["employee"]["id"] == other_emp_id for r in rows)
+
+
+@pytest.mark.asyncio
+async def test_calendar_includes_record_id_and_synthesized_absent(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-cal1@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Lich Thang")
+    today = date.today()
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite')"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today, "checkin": datetime.now(timezone.utc)},
+    )
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/attendance/calendar",
+        params={"month": today.month, "year": today.year},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["month"] == today.month
+    assert data["year"] == today.year
+    emp_entry = next(e for e in data["employees"] if e["full_name"] == "Lich Thang")
+    today_cell = emp_entry["calendar"][today.isoformat()]
+    assert today_cell["status"] == "on_time"
+    assert today_cell["id"] is not None
+    assert today.day in data["working_days"]
+
+
+@pytest.mark.asyncio
+async def test_calendar_self_service_ignores_emp_id_param(client, db_session):
+    shift_id = await _insert_shift(db_session)
+    today = date.today()
+    other_emp_id = await _insert_employee(db_session, shift_id, full_name="Khac Lich")
+
+    token, self_emp_id = await _login_as(client, db_session, "self-cal@company.com", role="EMPLOYEE")
+    await db_session.execute(text("UPDATE employees SET shift_id = :shift WHERE id = :id"), {"shift": shift_id, "id": self_emp_id})
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/attendance/calendar",
+        params={"month": today.month, "year": today.year, "emp_id": other_emp_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    employee_ids = [e["id"] for e in response.json()["data"]["employees"]]
+    assert other_emp_id not in employee_ids

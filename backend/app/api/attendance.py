@@ -28,3 +28,21 @@ async def get_daily(
         db, query_date, effective_dept_id, shift_id, status, emp_scope, page, per_page
     )
     return {"success": True, "data": rows, "meta": {"total": total, "page": page, "per_page": per_page}}
+
+
+@router.get("/calendar")
+async def get_calendar(
+    month: int = Query(ge=1, le=12),
+    year: int = Query(ge=2000),
+    dept_id: str | None = None,
+    shift_id: str | None = None,
+    emp_id: str | None = None,
+    current: dict = Depends(get_current_employee),
+    db: AsyncSession = Depends(get_db),
+):
+    if current["role"] in ("DIRECTOR", "HR"):
+        effective_dept_id, effective_shift_id, effective_emp_id = dept_id, shift_id, emp_id
+    else:
+        effective_dept_id, effective_shift_id, effective_emp_id = None, None, current["id"]
+    result = await attendance_service.get_calendar(db, month, year, effective_dept_id, effective_shift_id, effective_emp_id)
+    return {"success": True, "data": result}

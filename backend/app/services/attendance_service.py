@@ -142,3 +142,37 @@ async def list_daily_attendance(
     total = len(rows)
     start = (page - 1) * per_page
     return rows[start : start + per_page], total
+
+
+async def get_calendar(
+    db: AsyncSession, month: int, year: int, dept_id: str | None, shift_id: str | None, emp_id: str | None
+) -> dict:
+    first_day = date(year, month, 1)
+    next_month_first = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    num_days = (next_month_first - first_day).days
+
+    employees_map: dict[str, dict] = {}
+    working_days_set: set[int] = set()
+
+    for offset in range(num_days):
+        day = first_day + timedelta(days=offset)
+        rows = await _attendance_rows_for_date(db, day, dept_id=dept_id, shift_id=shift_id, emp_id=emp_id)
+        for row in rows:
+            working_days_set.add(day.day)
+            emp_key = row["employee"]["id"]
+            if emp_key not in employees_map:
+                employees_map[emp_key] = {
+                    "id": emp_key,
+                    "full_name": row["employee"]["full_name"],
+                    "department": row["employee"]["department"],
+                    "shift": row["shift"]["name"],
+                    "calendar": {},
+                }
+            employees_map[emp_key]["calendar"][day.isoformat()] = {"id": row["id"], "status": row["status"]}
+
+    return {
+        "month": month,
+        "year": year,
+        "working_days": sorted(working_days_set),
+        "employees": list(employees_map.values()),
+    }
