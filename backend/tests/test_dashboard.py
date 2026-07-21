@@ -72,3 +72,28 @@ async def test_dashboard_summary_employee_role_forbidden(client, db_session):
     response = await client.get("/api/dashboard/summary", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_dashboard_summary_is_cached_for_30_seconds(client, db_session):
+    from app.core.redis_client import get_redis
+    from app.services import dashboard_service
+
+    baseline = await dashboard_service.get_dashboard_summary(db_session)
+    baseline_count = baseline["stats"]["total_employees"]
+
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, allow_remote, is_active) "
+            "VALUES (:id, 'Cached Out', 'cached-out@company.com', 'x', 'EMPLOYEE', false, true)"
+        ),
+        {"id": str(uuid.uuid4())},
+    )
+    await db_session.commit()
+
+    still_cached = await dashboard_service.get_dashboard_summary(db_session)
+    assert still_cached["stats"]["total_employees"] == baseline_count
+
+    await get_redis().delete(dashboard_service.CACHE_KEY)
+    fresh = await dashboard_service.get_dashboard_summary(db_session)
+    assert fresh["stats"]["total_employees"] == baseline_count + 1

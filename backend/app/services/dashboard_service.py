@@ -1,18 +1,38 @@
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.redis_client import get_redis
 from app.models.attendance_record import AttendanceRecord
 from app.models.department import Department
 from app.models.employee import Employee
 from app.models.shift import Shift
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+CACHE_KEY = "dashboard:summary"
+CACHE_TTL_SECONDS = 30
 
 
 async def get_dashboard_summary(db: AsyncSession) -> dict:
+    # docs/API_Doc_Fuwa_AMS_v1.0.md §3.1: "Cache 30 giây" -- this endpoint is polled repeatedly
+    # by a live dashboard UI; the task brief silently omitted this requirement (logged as a gap
+    # in docs/decisions.md, 2026-07-21, [backend, performance]). A short Redis TTL cache is
+    # sufficient -- KPI numbers 30s stale are acceptable for a dashboard, and this avoids the
+    # 6+ queries in _compute_dashboard_summary on every single request.
+    redis = get_redis()
+    cached = await redis.get(CACHE_KEY)
+    if cached is not None:
+        return json.loads(cached)
+
+    summary = await _compute_dashboard_summary(db)
+    await redis.set(CACHE_KEY, json.dumps(summary), ex=CACHE_TTL_SECONDS)
+    return summary
+
+
+async def _compute_dashboard_summary(db: AsyncSession) -> dict:
     today = datetime.now(VN_TZ).date()
     isoweekday = today.isoweekday()
 
