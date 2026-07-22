@@ -1,0 +1,50 @@
+import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import Devices from './Devices';
+import { useAuthStore } from '../store/authStore';
+
+vi.mock('../api/devices', () => ({
+  getDevices: vi.fn(),
+  createDevice: vi.fn(),
+  pingDevice: vi.fn(),
+  syncDeviceTime: vi.fn(),
+  syncDeviceUsers: vi.fn(),
+  getDeviceEvents: vi.fn(),
+}));
+vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
+
+import { getDevices, pingDevice, getDeviceEvents } from '../api/devices';
+import { getOffices } from '../api/offices';
+
+describe('Devices', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user: { id: '1', full_name: 'Director A', role: 'DIRECTOR' }, accessToken: 'tok' });
+    getOffices.mockResolvedValue([]);
+    getDevices.mockResolvedValue([
+      { id: 'dev1', name: 'May cong 1', serial_number: 'SN001', ip_address: '192.168.1.10', port: 4370, office: null, last_online_at: null, status: 'online', firmware_version: '1.0' },
+    ]);
+  });
+
+  it('renders the device list and pings a device', async () => {
+    pingDevice.mockResolvedValue({ reachable: true, latency_ms: 12 });
+    render(<Devices />);
+    expect(await screen.findByText('May cong 1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ping' }));
+    expect(await screen.findByText('Phản hồi sau 12ms')).toBeInTheDocument();
+  });
+
+  it('shows device logs after selecting a device on the Logs tab', async () => {
+    getDeviceEvents.mockResolvedValue([
+      { id: 'ev1', device_user_id: '007', employee_name: 'Nguyen Van A', event_type: 'checkin', event_time: '2026-07-22T01:10:00+00:00', verify_mode: 'face', processed: true },
+    ]);
+    render(<Devices />);
+    await screen.findByText('May cong 1');
+
+    fireEvent.click(screen.getByText('Device Logs'));
+    fireEvent.change(screen.getByLabelText('Chọn thiết bị'), { target: { value: 'dev1' } });
+
+    expect(await screen.findByText('Nguyen Van A')).toBeInTheDocument();
+  });
+});

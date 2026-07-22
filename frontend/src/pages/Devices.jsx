@@ -1,0 +1,190 @@
+import { useState, useEffect } from 'react';
+import PillTabs from '../components/navigation/PillTabs';
+import Select from '../components/forms/Select';
+import Input from '../components/forms/Input';
+import Button from '../components/forms/Button';
+import Badge from '../components/feedback/Badge';
+import Modal from '../components/overlays/Modal';
+import Toast from '../components/feedback/Toast';
+import Table from '../components/data-display/Table';
+import DeviceStatusDot from '../components/data-display/DeviceStatusDot';
+import { useDevices } from '../hooks/useDevices';
+import { useOffices } from '../hooks/useOffices';
+import { createDevice, pingDevice, syncDeviceTime, syncDeviceUsers, getDeviceEvents } from '../api/devices';
+import { useAuthStore } from '../store/authStore';
+
+const EMPTY_DEVICE = { name: '', serial_number: '', office_id: '', ip_address: '', port: 4370 };
+
+function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMessage }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_DEVICE);
+  const [saveError, setSaveError] = useState('');
+
+  async function submit() {
+    setSaveError('');
+    try {
+      await createDevice(form);
+      setOpen(false);
+      setForm(EMPTY_DEVICE);
+      refetch();
+    } catch (err) {
+      setSaveError(err.response?.data?.error?.message || 'Không thêm được thiết bị');
+    }
+  }
+
+  async function handlePing(id) {
+    try {
+      const result = await pingDevice(id);
+      setActionMessage(result.reachable ? `Phản hồi sau ${result.latency_ms}ms` : 'Thiết bị không phản hồi');
+    } catch {
+      setActionMessage('Không kết nối được thiết bị');
+    }
+  }
+
+  async function handleSyncTime(id) {
+    await syncDeviceTime(id);
+    setActionMessage('Đã xếp lệnh đồng bộ giờ vào hàng đợi');
+  }
+
+  async function handleSyncUsers(id) {
+    const result = await syncDeviceUsers(id);
+    setActionMessage(result.message);
+  }
+
+  return (
+    <div>
+      <div className="flex justify-end mb-3.5">
+        {currentRole === 'DIRECTOR' && <Button variant="primary" onClick={() => setOpen(true)}>+ Thêm thiết bị</Button>}
+      </div>
+      <Table
+        rowKey="id"
+        columns={[
+          { key: 'name', label: 'Tên', render: (d) => <span className="font-semibold">{d.name}</span> },
+          { key: 'serial_number', label: 'Serial', render: (d) => <span className="font-mono text-[12.5px]">{d.serial_number}</span> },
+          { key: 'ip', label: 'IP:Port', render: (d) => <span className="font-mono text-[12.5px]">{d.ip_address ? `${d.ip_address}:${d.port}` : '—'}</span> },
+          { key: 'office', label: 'Cơ sở', render: (d) => d.office?.name || '—' },
+          { key: 'status', label: 'Trạng thái', render: (d) => <DeviceStatusDot online={d.status === 'online'} /> },
+          {
+            key: 'actions',
+            label: 'Thao tác',
+            render: (d) => (
+              <div className="flex gap-1.5">
+                <button type="button" onClick={() => handlePing(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Ping</button>
+                <button type="button" onClick={() => handleSyncTime(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Sync giờ</button>
+                <button type="button" onClick={() => handleSyncUsers(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Sync NV</button>
+              </div>
+            ),
+          },
+        ]}
+        rows={devices}
+      />
+      <Modal
+        open={open}
+        title="Thêm thiết bị"
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Huỷ</Button>
+            <Button variant="primary" onClick={submit}>Lưu</Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3.5 min-w-[420px]">
+          <Input label="Tên thiết bị" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Input label="Serial number" value={form.serial_number} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} />
+          <Select label="Cơ sở" value={form.office_id} onChange={(e) => setForm({ ...form, office_id: e.target.value })} options={[{ value: '', label: '—' }, ...offices.map((o) => ({ value: o.id, label: o.name }))]} />
+          <Input label="Địa chỉ IP" value={form.ip_address} onChange={(e) => setForm({ ...form, ip_address: e.target.value })} />
+          <Input label="Port" type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} />
+        </div>
+        {saveError && <div className="text-[13px] text-danger mt-3">{saveError}</div>}
+      </Modal>
+    </div>
+  );
+}
+
+function DeviceLogsPanel({ devices }) {
+  const [selectedDeviceId, setSelectedDeviceId] = useState('');
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  function loadEvents(deviceId) {
+    setSelectedDeviceId(deviceId);
+    if (!deviceId) {
+      setEvents([]);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    getDeviceEvents(deviceId, { page: 1, per_page: 50 })
+      .then(setEvents)
+      .catch((err) => setError(err.response?.data?.error?.message || 'Không tải được nhật ký'))
+      .finally(() => setLoading(false));
+  }
+
+  return (
+    <div>
+      <div className="mb-3.5 max-w-xs">
+        <Select
+          label="Chọn thiết bị"
+          value={selectedDeviceId}
+          onChange={(e) => loadEvents(e.target.value)}
+          options={[{ value: '', label: '— Chọn thiết bị —' }, ...devices.map((d) => ({ value: d.id, label: d.name }))]}
+        />
+      </div>
+      {loading && <div className="text-sm text-ink-400">Đang tải...</div>}
+      {error && <div className="text-sm text-danger">{error}</div>}
+      {!loading && selectedDeviceId && (
+        <Table
+          rowKey="id"
+          columns={[
+            { key: 'event_time', label: 'Giờ', render: (l) => l.event_time.slice(11, 16) },
+            { key: 'device_user_id', label: 'Mã NV', render: (l) => <span className="font-mono text-[12.5px]">{l.device_user_id}</span> },
+            { key: 'employee_name', label: 'Nhân viên', render: (l) => l.employee_name || '—' },
+            { key: 'event_type', label: 'Sự kiện' },
+            { key: 'verify_mode', label: 'Xác thực', render: (l) => l.verify_mode || '—' },
+            { key: 'processed', label: 'Xử lý', render: (l) => <Badge tone={l.processed ? 'success' : 'neutral'}>{l.processed ? 'Đã xử lý' : 'Chưa xử lý'}</Badge> },
+          ]}
+          rows={events}
+        />
+      )}
+    </div>
+  );
+}
+
+function Devices() {
+  const { devices, error, refetch } = useDevices();
+  const { offices } = useOffices();
+  const currentRole = useAuthStore((s) => s.user?.role);
+  const [sub, setSub] = useState('list');
+  const [actionMessage, setActionMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const offlineCount = devices.filter((d) => d.status !== 'online').length;
+
+  useEffect(() => {
+    if (!actionMessage) return undefined;
+    setToastVisible(true);
+    const timer = setTimeout(() => setToastVisible(false), 3000);
+    return () => clearTimeout(timer);
+  }, [actionMessage]);
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-4.5">
+        <div className="text-[22px] font-extrabold font-display">Thiết bị</div>
+        {offlineCount > 0 && <div className="text-[12.5px] text-danger font-semibold">{offlineCount} thiết bị offline</div>}
+      </div>
+      <div className="mb-5">
+        <PillTabs tabs={[{ id: 'list', label: 'Device List' }, { id: 'logs', label: 'Device Logs' }]} activeId={sub} onSelect={setSub} />
+      </div>
+      {error && <div className="text-sm text-danger mb-2">{error}</div>}
+      {sub === 'list' && (
+        <DeviceListPanel devices={devices} offices={offices} refetch={refetch} currentRole={currentRole} setActionMessage={setActionMessage} />
+      )}
+      {sub === 'logs' && <DeviceLogsPanel devices={devices} />}
+      <Toast message={actionMessage} visible={toastVisible} />
+    </div>
+  );
+}
+
+export default Devices;
