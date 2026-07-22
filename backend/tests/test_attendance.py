@@ -289,3 +289,80 @@ async def test_get_detail_employee_viewing_others_record_returns_403(client, db_
     response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_patch_updates_times_and_recalculates_status(client, db_session):
+    token, director_id = await _login_as(client, db_session, "director-patch1@company.com")
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Sua Gio")
+    today = date.today()
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, status, type) "
+            "VALUES (:emp, :shift, :date, 'incomplete', 'onsite') RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    check_in = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc).replace(hour=1, minute=20)
+    check_out = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc).replace(hour=10, minute=30)
+
+    response = await client.patch(
+        f"/api/attendance/{record_id}",
+        json={"check_in_time": check_in.isoformat(), "check_out_time": check_out.isoformat(), "note": "Sua thu cong"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["note"] == "Sua thu cong"
+
+    audit_result = await db_session.execute(
+        text("SELECT action, changed_by FROM audit_logs WHERE record_id = :id"), {"id": record_id}
+    )
+    audit_row = audit_result.fetchone()
+    assert audit_row.action == "UPDATE"
+    assert str(audit_row.changed_by) == director_id
+
+
+@pytest.mark.asyncio
+async def test_patch_invalid_time_range_returns_400(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-patch2@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Gio Sai")
+    today = date.today()
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, status, type) "
+            "VALUES (:emp, :shift, :date, 'incomplete', 'onsite') RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    check_in = datetime.now(timezone.utc)
+    check_out = check_in - timedelta(hours=1)
+
+    response = await client.patch(
+        f"/api/attendance/{record_id}",
+        json={"check_in_time": check_in.isoformat(), "check_out_time": check_out.isoformat()},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_TIME_RANGE"
+
+
+@pytest.mark.asyncio
+async def test_patch_employee_role_forbidden(client, db_session):
+    token, _ = await _login_as(client, db_session, "self-patch@company.com", role="EMPLOYEE")
+
+    response = await client.patch(
+        f"/api/attendance/{uuid.uuid4()}", json={"note": "x"}, headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 403

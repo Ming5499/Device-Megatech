@@ -1,10 +1,13 @@
-from datetime import date, datetime, timedelta
+import uuid
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
+from app.models.audit_log import AuditLog
 from app.models.attendance_record import AttendanceRecord
 from app.models.department import Department
 from app.models.device import Device
@@ -214,3 +217,76 @@ async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: 
         "device": device,
         "note": record.note,
     }
+
+
+async def write_audit_log(
+    db: AsyncSession,
+    table_name: str,
+    record_id: str,
+    action: str,
+    old_values: dict | None,
+    new_values: dict | None,
+    changed_by: str,
+    request: Request,
+) -> None:
+    log = AuditLog(
+        id=uuid.uuid4(),
+        table_name=table_name,
+        record_id=record_id,
+        action=action,
+        old_values=old_values,
+        new_values=new_values,
+        changed_by=changed_by,
+        changed_at=datetime.now(timezone.utc),
+        ip_address=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+    db.add(log)
+
+
+async def update_attendance_record(
+    db: AsyncSession,
+    record_id: str,
+    check_in_time: datetime | None,
+    check_out_time: datetime | None,
+    note: str | None,
+    changed_by: str,
+    request: Request,
+) -> AttendanceRecord:
+    record = await db.get(AttendanceRecord, record_id)
+    if record is None:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy bản ghi chấm công")
+
+    new_check_in = check_in_time if check_in_time is not None else record.check_in_time
+    new_check_out = check_out_time if check_out_time is not None else record.check_out_time
+    if new_check_in is not None and new_check_out is not None and new_check_in >= new_check_out:
+        raise AppError(400, "INVALID_TIME_RANGE", "Giờ vào phải trước giờ ra")
+
+    old_values = {
+        "check_in_time": record.check_in_time.isoformat() if record.check_in_time else None,
+        "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
+        "status": record.status,
+        "note": record.note,
+    }
+
+    shift = await db.get(Shift, record.shift_id)
+    record.check_in_time = new_check_in
+    record.check_out_time = new_check_out
+    if note is not None:
+        record.note = note
+    record.status = calculate_status(record.check_in_time, record.check_out_time, record.date, shift)
+    record.updated_at = datetime.now(timezone.utc)
+
+    new_values = {
+        "check_in_time": record.check_in_time.isoformat() if record.check_in_time else None,
+        "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
+        "status": record.status,
+        "note": record.note,
+    }
+
+    await write_audit_log(
+        db, "attendance_records", str(record.id), "UPDATE", old_values, new_values, changed_by, request
+    )
+    await db.commit()
+    await db.refresh(record)
+    return record

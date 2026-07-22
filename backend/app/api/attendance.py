@@ -1,10 +1,11 @@
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_employee
+from app.api.deps import get_current_employee, require_role
 from app.db.deps import get_db
+from app.schemas.attendance import AttendanceEditRequest
 from app.schemas.common import success_response
 from app.services import attendance_service
 
@@ -57,3 +58,17 @@ async def get_detail(
 ):
     detail = await attendance_service.get_attendance_detail(db, record_id, current["role"], current["id"])
     return success_response(detail)
+
+
+@router.patch("/{record_id}")
+async def patch_record(
+    record_id: str,
+    payload: AttendanceEditRequest,
+    request: Request,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    record = await attendance_service.update_attendance_record(
+        db, record_id, payload.check_in_time, payload.check_out_time, payload.note, current["id"], request
+    )
+    return success_response({"id": str(record.id), "status": record.status, "note": record.note})
