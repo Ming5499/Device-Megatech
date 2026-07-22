@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Organization from './pages/Organization';
+import Employees from './pages/Employees';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppShell from './components/layout/AppShell';
 
@@ -16,6 +17,7 @@ export const router = createBrowserRouter([
           { path: '/', element: <Navigate to="/dashboard" replace /> },
           { path: '/dashboard', element: <Dashboard /> },
           { path: '/organization', element: <Organization /> },
+          { path: '/employees', element: <Employees /> },
         ],
       },
     ],

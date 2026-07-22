@@ -1,0 +1,222 @@
+import { useState } from 'react';
+import Input from '../components/forms/Input';
+import Select from '../components/forms/Select';
+import Checkbox from '../components/forms/Checkbox';
+import Button from '../components/forms/Button';
+import Badge from '../components/feedback/Badge';
+import Modal from '../components/overlays/Modal';
+import Table from '../components/data-display/Table';
+import { useEmployees } from '../hooks/useEmployees';
+import { useDepartments } from '../hooks/useDepartments';
+import { useShifts } from '../hooks/useShifts';
+import { useOffices } from '../hooks/useOffices';
+import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword } from '../api/employees';
+import { useAuthStore } from '../store/authStore';
+
+const ROLE_TONE = { DIRECTOR: 'info', HR: 'warning', EMPLOYEE: 'neutral', GUARD: 'neutral' };
+const EMPTY_CREATE = {
+  full_name: '', email: '', password: '', role: 'EMPLOYEE', job_title: '',
+  department_id: '', office_id: '', shift_id: '', device_user_id: '', allow_remote: false,
+};
+
+function Employees() {
+  const [q, setQ] = useState('');
+  const [deptFilter, setDeptFilter] = useState('all');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const currentRole = useAuthStore((s) => s.user?.role);
+
+  const params = {
+    q: q || undefined,
+    dept_id: deptFilter === 'all' ? undefined : deptFilter,
+    role: roleFilter === 'all' ? undefined : roleFilter,
+    page: 1,
+  };
+  const { employees, error, refetch } = useEmployees(params);
+  const { departments } = useDepartments();
+  const { shifts } = useShifts();
+  const { offices } = useOffices();
+
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(EMPTY_CREATE);
+  const [saveError, setSaveError] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
+
+  function openCreate() {
+    setEditingId(null);
+    setForm(EMPTY_CREATE);
+    setSaveError('');
+    setOpen(true);
+  }
+
+  function openEdit(emp) {
+    setEditingId(emp.id);
+    setForm({
+      full_name: emp.full_name,
+      email: emp.email,
+      password: '',
+      role: emp.role,
+      job_title: emp.job_title || '',
+      department_id: emp.department?.id || '',
+      office_id: emp.office?.id || '',
+      shift_id: emp.shift?.id || '',
+      device_user_id: emp.device_user_id || '',
+      allow_remote: emp.allow_remote,
+    });
+    setSaveError('');
+    setOpen(true);
+  }
+
+  async function submit() {
+    setSaveError('');
+    try {
+      if (editingId) {
+        await updateEmployee(editingId, {
+          full_name: form.full_name,
+          job_title: form.job_title || null,
+          department_id: form.department_id || null,
+          office_id: form.office_id || null,
+          shift_id: form.shift_id || null,
+          device_user_id: form.device_user_id || null,
+          allow_remote: form.allow_remote,
+        });
+      } else {
+        await createEmployee({
+          full_name: form.full_name,
+          email: form.email,
+          password: form.password,
+          role: form.role,
+          job_title: form.job_title || null,
+          department_id: form.department_id || null,
+          office_id: form.office_id || null,
+          shift_id: form.shift_id || null,
+          device_user_id: form.device_user_id || null,
+          allow_remote: form.allow_remote,
+        });
+      }
+      setOpen(false);
+      refetch();
+    } catch (err) {
+      setSaveError(err.response?.data?.error?.message || 'Không lưu được nhân viên');
+    }
+  }
+
+  async function handleResetPassword(id) {
+    setResetMessage('');
+    try {
+      const result = await resetEmployeePassword(id);
+      setResetMessage(`Mật khẩu tạm thời: ${result.temp_password}`);
+    } catch (err) {
+      setResetMessage(err.response?.data?.error?.message || 'Không đặt lại được mật khẩu');
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-4.5">
+        <div className="text-[22px] font-extrabold font-display">Nhân viên</div>
+        <Button variant="primary" onClick={openCreate}>+ Thêm nhân viên</Button>
+      </div>
+
+      <div className="bg-white border border-line rounded-xl p-5 mb-4">
+        <div className="text-[12.5px] font-bold text-ink-400 mb-2.5">BỘ LỌC</div>
+        <div className="grid grid-cols-3 gap-3.5">
+          <Input label="Tìm kiếm" placeholder="Tên, chức danh..." value={q} onChange={(e) => setQ(e.target.value)} />
+          <Select
+            label="Phòng ban"
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+            options={[{ value: 'all', label: 'Tất cả' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]}
+          />
+          <Select
+            label="Vai trò"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            options={[{ value: 'all', label: 'Tất cả' }, { value: 'HR', label: 'HR' }, { value: 'EMPLOYEE', label: 'Employee' }]}
+          />
+        </div>
+      </div>
+
+      {error && <div className="text-sm text-danger mb-2">{error}</div>}
+      {resetMessage && <div className="text-sm text-primary mb-2">{resetMessage}</div>}
+
+      <Table
+        rowKey="id"
+        columns={[
+          { key: 'full_name', label: 'Họ tên', render: (e) => <span className="font-semibold">{e.full_name}</span> },
+          { key: 'department', label: 'Phòng ban', render: (e) => e.department?.name || '—' },
+          { key: 'shift', label: 'Ca', render: (e) => e.shift?.name || '—' },
+          { key: 'job_title', label: 'Chức danh', render: (e) => e.job_title || '—' },
+          { key: 'allow_remote', label: 'Remote', render: (e) => (e.allow_remote ? <span className="text-primary font-semibold">Có</span> : <span className="text-ink-400">—</span>) },
+          { key: 'role', label: 'Vai trò', render: (e) => <Badge tone={ROLE_TONE[e.role] || 'neutral'}>{e.role}</Badge> },
+          {
+            key: 'actions',
+            label: 'Thao tác',
+            render: (e) => (
+              <div className="flex gap-2">
+                <button type="button" onClick={() => openEdit(e)} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Sửa</button>
+                <button type="button" onClick={() => handleResetPassword(e.id)} className="px-3 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Đặt lại MK</button>
+                {currentRole === 'DIRECTOR' && (
+                  <button type="button" onClick={() => deleteEmployee(e.id).then(refetch)} className="px-3 py-1.5 bg-danger-tint text-danger rounded-md text-xs font-semibold">Vô hiệu hóa</button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+        rows={employees}
+      />
+
+      <Modal
+        open={open}
+        title={editingId ? 'Sửa nhân viên' : 'Thêm nhân viên'}
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Huỷ</Button>
+            <Button variant="primary" onClick={submit}>Lưu</Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3.5 min-w-[420px]">
+          <Input label="Họ tên" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+          {!editingId && (
+            <>
+              <Input label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <Input label="Mật khẩu" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <Select
+                label="Vai trò"
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value })}
+                options={[{ value: 'EMPLOYEE', label: 'Employee' }, { value: 'HR', label: 'HR' }, { value: 'GUARD', label: 'Guard' }, { value: 'DIRECTOR', label: 'Director' }]}
+              />
+            </>
+          )}
+          <Input label="Mã nhân viên (Device ID)" value={form.device_user_id} onChange={(e) => setForm({ ...form, device_user_id: e.target.value })} />
+          <Input label="Chức danh" value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} />
+          <Select
+            label="Phòng ban"
+            value={form.department_id}
+            onChange={(e) => setForm({ ...form, department_id: e.target.value })}
+            options={[{ value: '', label: '—' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]}
+          />
+          <Select
+            label="Ca làm"
+            value={form.shift_id}
+            onChange={(e) => setForm({ ...form, shift_id: e.target.value })}
+            options={[{ value: '', label: '—' }, ...shifts.map((s) => ({ value: s.id, label: s.name }))]}
+          />
+          <Select
+            label="Cơ sở"
+            value={form.office_id}
+            onChange={(e) => setForm({ ...form, office_id: e.target.value })}
+            options={[{ value: '', label: '—' }, ...offices.map((o) => ({ value: o.id, label: o.name }))]}
+          />
+          <Checkbox label="Cho phép chấm công remote" checked={form.allow_remote} onChange={(e) => setForm({ ...form, allow_remote: e.target.checked })} />
+        </div>
+        {saveError && <div className="text-[13px] text-danger mt-3">{saveError}</div>}
+      </Modal>
+    </div>
+  );
+}
+
+export default Employees;
