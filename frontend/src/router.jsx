@@ -1,5 +1,6 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppShell from './components/layout/AppShell';
 
@@ -7,6 +8,14 @@ export const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
   {
     element: <ProtectedRoute />,
-    children: [{ element: <AppShell />, children: [] }],
+    children: [
+      {
+        element: <AppShell />,
+        children: [
+          { path: '/', element: <Navigate to="/dashboard" replace /> },
+          { path: '/dashboard', element: <Dashboard /> },
+        ],
+      },
+    ],
   },
 ]);
