@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     app_env: str = "development"
     debug: bool = False
+    frontend_origin: str = "http://localhost:5173"
 
 
 settings = Settings()

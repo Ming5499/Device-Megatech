@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
@@ -12,10 +13,20 @@ from app.api.errors import AppError
 from app.api.offices import router as offices_router
 from app.api.shifts import router as shifts_router
 from app.api.webhook import router as webhook_router
+from app.core.config import settings
 from app.db.base import engine
 from app.schemas.common import error_response
 
 app = FastAPI(title="Fuwa AMS API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.frontend_origin],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.include_router(auth_router)
 app.include_router(me_router)
 app.include_router(employees_router)
