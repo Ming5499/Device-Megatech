@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import Input from '../../components/forms/Input';
-import Checkbox from '../../components/forms/Checkbox';
 import Button from '../../components/forms/Button';
 import Badge from '../../components/feedback/Badge';
 import Table from '../../components/data-display/Table';
 import { useOffices } from '../../hooks/useOffices';
 import { createOffice, updateOffice } from '../../api/offices';
 
-const EMPTY_OFFICE = { name: '', address: '', latitude: '', longitude: '', gps_radius_meters: '', is_default: false };
+const EMPTY_OFFICE = { name: '', address: '', latitude: '', longitude: '', gps_radius_meters: '' };
 
 function OfficesPanel() {
   const { offices, error, refetch } = useOffices();
@@ -48,12 +47,9 @@ function OfficesPanel() {
           <Input label="Kinh độ (lng)" value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} />
           <Input label="Bán kính GPS (m)" type="number" value={form.gps_radius_meters} onChange={(e) => setForm({ ...form, gps_radius_meters: e.target.value })} />
         </div>
-        <div className="flex items-center justify-between">
-          <Checkbox label="Cơ sở mặc định" checked={form.is_default} onChange={(e) => setForm({ ...form, is_default: e.target.checked })} />
-          <div className="flex gap-2.5">
-            {editingId && <Button variant="secondary" onClick={() => { setEditingId(null); setForm(EMPTY_OFFICE); }}>Huỷ</Button>}
-            <Button variant="primary" onClick={submit}>{editingId ? 'Lưu' : 'Thêm cơ sở'}</Button>
-          </div>
+        <div className="flex justify-end gap-2.5">
+          {editingId && <Button variant="secondary" onClick={() => { setEditingId(null); setForm(EMPTY_OFFICE); }}>Huỷ</Button>}
+          <Button variant="primary" onClick={submit}>{editingId ? 'Lưu' : 'Thêm cơ sở'}</Button>
         </div>
         {saveError && <div className="text-[13px] text-danger mt-2">{saveError}</div>}
       </div>
@@ -80,7 +76,6 @@ function OfficesPanel() {
                       latitude: o.latitude ?? '',
                       longitude: o.longitude ?? '',
                       gps_radius_meters: o.gps_radius_meters ?? '',
-                      is_default: false,
                     });
                   }}
                   className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold"
