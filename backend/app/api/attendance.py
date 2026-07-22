@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_employee, require_role
 from app.db.deps import get_db
-from app.schemas.attendance import AttendanceEditRequest
+from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate
 from app.schemas.common import success_response
 from app.services import attendance_service
 
@@ -72,3 +72,24 @@ async def patch_record(
         db, record_id, payload.check_in_time, payload.check_out_time, payload.note, current["id"], request
     )
     return success_response({"id": str(record.id), "status": record.status, "note": record.note})
+
+
+@router.post("/manual")
+async def post_manual(
+    payload: AttendanceManualCreate,
+    request: Request,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    record = await attendance_service.create_manual_attendance(
+        db,
+        payload.employee_id,
+        payload.shift_id,
+        payload.date,
+        payload.check_in_time,
+        payload.check_out_time,
+        payload.note,
+        current["id"],
+        request,
+    )
+    return success_response({"id": str(record.id), "status": record.status, "type": record.type})

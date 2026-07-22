@@ -394,3 +394,99 @@ async def test_patch_naive_datetime_returns_422(client, db_session):
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_manual_creates_record_with_manual_type(client, db_session):
+    token, director_id = await _login_as(client, db_session, "director-manual1@company.com")
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Thu Cong")
+    today = date.today()
+    check_in = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc).replace(hour=1, minute=20)
+
+    response = await client.post(
+        "/api/attendance/manual",
+        json={
+            "employee_id": emp_id,
+            "shift_id": shift_id,
+            "date": today.isoformat(),
+            "check_in_time": check_in.isoformat(),
+            "note": "May cham cong hong",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["type"] == "manual"
+
+    audit_result = await db_session.execute(
+        text("SELECT action, changed_by FROM audit_logs WHERE record_id = :id"), {"id": body["id"]}
+    )
+    audit_row = audit_result.fetchone()
+    assert audit_row.action == "INSERT"
+    assert str(audit_row.changed_by) == director_id
+
+
+@pytest.mark.asyncio
+async def test_manual_duplicate_record_returns_409(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-manual2@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Trung Lap")
+    today = date.today()
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, status, type) "
+            "VALUES (:emp, :shift, :date, 'absent', 'onsite')"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today},
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/attendance/manual",
+        json={"employee_id": emp_id, "shift_id": shift_id, "date": today.isoformat()},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "DUPLICATE_RECORD"
+
+
+@pytest.mark.asyncio
+async def test_manual_unknown_shift_returns_404(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-manual3@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Ca Sai")
+
+    response = await client.post(
+        "/api/attendance/manual",
+        json={"employee_id": emp_id, "shift_id": str(uuid.uuid4()), "date": date.today().isoformat()},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_manual_naive_datetime_returns_422(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-manual-naive@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Manual Naive")
+    today = date.today()
+
+    # Send naive datetime (no tzinfo) - should be rejected at schema boundary
+    naive_datetime = datetime.now().isoformat()
+
+    response = await client.post(
+        "/api/attendance/manual",
+        json={
+            "employee_id": emp_id,
+            "shift_id": shift_id,
+            "date": today.isoformat(),
+            "check_in_time": naive_datetime,
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422

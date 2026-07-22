@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
@@ -286,6 +287,53 @@ async def update_attendance_record(
 
     await write_audit_log(
         db, "attendance_records", str(record.id), "UPDATE", old_values, new_values, changed_by, request
+    )
+    await db.commit()
+    await db.refresh(record)
+    return record
+
+
+async def create_manual_attendance(
+    db: AsyncSession,
+    employee_id: str,
+    shift_id: str,
+    record_date: date,
+    check_in_time: datetime | None,
+    check_out_time: datetime | None,
+    note: str | None,
+    changed_by: str,
+    request: Request,
+) -> AttendanceRecord:
+    shift = await db.get(Shift, shift_id)
+    if shift is None:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy ca làm")
+
+    status = calculate_status(check_in_time, check_out_time, record_date, shift)
+    record = AttendanceRecord(
+        id=uuid.uuid4(),
+        employee_id=employee_id,
+        shift_id=shift_id,
+        date=record_date,
+        check_in_time=check_in_time,
+        check_out_time=check_out_time,
+        status=status,
+        type="manual",
+        note=note,
+        created_by=changed_by,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+    db.add(record)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "uq_attendance_per_shift_day" in str(exc.orig):
+            raise AppError(409, "DUPLICATE_RECORD", "Đã có bản ghi chấm công cho ca này trong ngày")
+        raise
+
+    await write_audit_log(
+        db, "attendance_records", str(record.id), "INSERT", None, {"status": status, "type": "manual"}, changed_by, request
     )
     await db.commit()
     await db.refresh(record)
