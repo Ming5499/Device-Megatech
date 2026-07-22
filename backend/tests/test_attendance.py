@@ -366,3 +366,31 @@ async def test_patch_employee_role_forbidden(client, db_session):
     )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_patch_naive_datetime_returns_422(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-patch-naive@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Gio Naive")
+    today = date.today()
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, status, type) "
+            "VALUES (:emp, :shift, :date, 'incomplete', 'onsite') RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    # Send naive datetime (no tzinfo) - should be rejected at schema boundary
+    naive_datetime = datetime.now().isoformat()
+
+    response = await client.patch(
+        f"/api/attendance/{record_id}",
+        json={"check_in_time": naive_datetime},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 422
