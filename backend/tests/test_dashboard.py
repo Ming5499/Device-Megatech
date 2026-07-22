@@ -66,6 +66,49 @@ async def test_dashboard_summary_counts_todays_attendance(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_dashboard_summary_counts_persisted_absent_record(client, db_session):
+    # Task 7's POST /api/attendance/manual lets DIRECTOR/HR persist a real
+    # status="absent" row (check_in_time=NULL) to document an excused absence.
+    # Such an employee has a row in attendance_records for today, so the naive
+    # "no record => absent" synthesis used to exclude them from every KPI bucket
+    # (on_time/late/remote require a different status/type, and the "no record"
+    # absent-synthesis excludes anyone who does have a record at all).
+    token, _ = await _login_as(client, db_session, "director-dash-absent@company.com")
+
+    today = date.today()
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days) "
+            "VALUES (:id, 'Ca hanh chinh', '00:00', '23:59', 600, '{1,2,3,4,5,6,7}')"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Vang Co Ghi Nhan', 'empdashabsent@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type, note) "
+            "VALUES (:emp, :shift, :date, NULL, 'absent', 'onsite', 'Nghi phep co phep')"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today},
+    )
+    await db_session.commit()
+
+    response = await client.get("/api/dashboard/summary", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["stats"]["absent"] >= 1
+
+
+@pytest.mark.asyncio
 async def test_dashboard_summary_employee_role_forbidden(client, db_session):
     token, _ = await _login_as(client, db_session, "empdash2@company.com", role="EMPLOYEE")
 

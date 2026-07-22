@@ -308,6 +308,13 @@ async def create_manual_attendance(
     if shift is None:
         raise AppError(404, "NOT_FOUND", "Không tìm thấy ca làm")
 
+    employee = await db.get(Employee, employee_id)
+    if employee is None:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy nhân viên")
+
+    if check_in_time is not None and check_out_time is not None and check_in_time >= check_out_time:
+        raise AppError(400, "INVALID_TIME_RANGE", "Giờ vào phải trước giờ ra")
+
     status = calculate_status(check_in_time, check_out_time, record_date, shift)
     record = AttendanceRecord(
         id=uuid.uuid4(),

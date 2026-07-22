@@ -469,6 +469,46 @@ async def test_manual_unknown_shift_returns_404(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_manual_invalid_time_range_returns_400(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-manual-timerange@company.com")
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Gio Sai Manual")
+    today = date.today()
+
+    check_in = datetime.now(timezone.utc)
+    check_out = check_in - timedelta(hours=1)
+
+    response = await client.post(
+        "/api/attendance/manual",
+        json={
+            "employee_id": emp_id,
+            "shift_id": shift_id,
+            "date": today.isoformat(),
+            "check_in_time": check_in.isoformat(),
+            "check_out_time": check_out.isoformat(),
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_TIME_RANGE"
+
+
+@pytest.mark.asyncio
+async def test_manual_unknown_employee_returns_404(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-manual-unknown-emp@company.com")
+    shift_id = await _insert_shift(db_session)
+
+    response = await client.post(
+        "/api/attendance/manual",
+        json={"employee_id": str(uuid.uuid4()), "shift_id": shift_id, "date": date.today().isoformat()},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_manual_naive_datetime_returns_422(client, db_session):
     token, _ = await _login_as(client, db_session, "director-manual-naive@company.com")
     shift_id = await _insert_shift(db_session)

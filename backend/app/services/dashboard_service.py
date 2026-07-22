@@ -58,12 +58,13 @@ async def _compute_dashboard_summary(db: AsyncSession) -> dict:
     shift_by_id = {s.id: s for s in shifts}
 
     record_emp_ids = {r.employee_id for r in records}
+    absent_record_emp_ids = {r.employee_id for r in records if r.status == "absent"}
     absent = sum(
         1
         for e in employees_with_shift
         if e.shift_id in shift_by_id
         and isoweekday in shift_by_id[e.shift_id].working_days
-        and e.id not in record_emp_ids
+        and (e.id not in record_emp_ids or e.id in absent_record_emp_ids)
     )
 
     dept_ids = {e.department_id for e in employees_with_shift if e.department_id is not None}
