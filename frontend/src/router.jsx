@@ -3,6 +3,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Organization from './pages/Organization';
 import Employees from './pages/Employees';
+import Calendar from './pages/Calendar';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppShell from './components/layout/AppShell';
 
@@ -18,6 +19,7 @@ export const router = createBrowserRouter([
           { path: '/dashboard', element: <Dashboard /> },
           { path: '/organization', element: <Organization /> },
           { path: '/employees', element: <Employees /> },
+          { path: '/calendar', element: <Calendar /> },
         ],
       },
     ],
