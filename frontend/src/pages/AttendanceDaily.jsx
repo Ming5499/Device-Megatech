@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MapPin } from 'lucide-react';
 import Select from '../components/forms/Select';
 import Input from '../components/forms/Input';
 import Button from '../components/forms/Button';
@@ -10,14 +11,8 @@ import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useEmployees } from '../hooks/useEmployees';
 import { postManualAttendance } from '../api/attendance';
-
-const STATUS_BADGE = {
-  on_time: { tone: 'success', label: 'Đúng giờ' },
-  late: { tone: 'warning', label: 'Muộn' },
-  absent: { tone: 'danger', label: 'Vắng' },
-  incomplete: { tone: 'neutral', label: 'Chưa hoàn tất' },
-  manual: { tone: 'info', label: 'Chấm tay' },
-};
+import { formatTime, fromLocalDatetimeInput } from '../lib/time';
+import { STATUS_META } from '../lib/statusMeta';
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -60,8 +55,8 @@ function AttendanceDaily() {
         employee_id: form.employee_id,
         shift_id: form.shift_id,
         date: form.date,
-        check_in_time: form.check_in_time ? new Date(form.check_in_time).toISOString() : null,
-        check_out_time: form.check_out_time ? new Date(form.check_out_time).toISOString() : null,
+        check_in_time: fromLocalDatetimeInput(form.check_in_time),
+        check_out_time: fromLocalDatetimeInput(form.check_out_time),
         note: form.note || null,
       });
       setOpen(false);
@@ -73,7 +68,7 @@ function AttendanceDaily() {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-4.5">
+      <div className="flex justify-between items-center mb-5">
         <div className="text-[22px] font-extrabold font-display">Chấm công</div>
         <Button variant="primary" onClick={openCreate}>+ Tạo thủ công</Button>
       </div>
@@ -111,10 +106,10 @@ function AttendanceDaily() {
           { key: 'employee', label: 'Nhân viên', render: (r) => <span className="font-semibold">{r.employee.full_name}</span> },
           { key: 'department', label: 'Phòng ban', render: (r) => r.employee.department || '—' },
           { key: 'shift', label: 'Ca', render: (r) => r.shift?.name || '—' },
-          { key: 'check_in_time', label: 'Giờ vào', render: (r) => (r.check_in_time ? r.check_in_time.slice(11, 16) : '—') },
-          { key: 'check_out_time', label: 'Giờ ra', render: (r) => (r.check_out_time ? r.check_out_time.slice(11, 16) : '—') },
-          { key: 'status', label: 'Trạng thái', render: (r) => <Badge tone={(STATUS_BADGE[r.status] || STATUS_BADGE.incomplete).tone}>{(STATUS_BADGE[r.status] || STATUS_BADGE.incomplete).label}</Badge> },
-          { key: 'type', label: 'Loại', render: (r) => (r.type === 'remote' ? '📍 Remote' : r.type ? 'Onsite' : '—') },
+          { key: 'check_in_time', label: 'Giờ vào', render: (r) => formatTime(r.check_in_time) || '—' },
+          { key: 'check_out_time', label: 'Giờ ra', render: (r) => formatTime(r.check_out_time) || '—' },
+          { key: 'status', label: 'Trạng thái', render: (r) => <Badge tone={(STATUS_META[r.status] || STATUS_META.incomplete).tone}>{(STATUS_META[r.status] || STATUS_META.incomplete).label}</Badge> },
+          { key: 'type', label: 'Loại', render: (r) => (r.type === 'remote' ? <span className="inline-flex items-center gap-1"><MapPin size={13} /> Remote</span> : r.type ? 'Onsite' : '—') },
         ]}
         rows={rows.map((r) => ({ ...r, _key: r.id || r.employee.id }))}
       />

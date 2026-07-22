@@ -12,6 +12,7 @@ import { useDevices } from '../hooks/useDevices';
 import { useOffices } from '../hooks/useOffices';
 import { createDevice, pingDevice, syncDeviceTime, syncDeviceUsers, getDeviceEvents } from '../api/devices';
 import { useAuthStore } from '../store/authStore';
+import { formatTime } from '../lib/time';
 
 const EMPTY_DEVICE = { name: '', serial_number: '', office_id: '', ip_address: '', port: 4370 };
 
@@ -42,13 +43,21 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
   }
 
   async function handleSyncTime(id) {
-    await syncDeviceTime(id);
-    setActionMessage('Đã xếp lệnh đồng bộ giờ vào hàng đợi');
+    try {
+      await syncDeviceTime(id);
+      setActionMessage('Đã xếp lệnh đồng bộ giờ vào hàng đợi');
+    } catch (err) {
+      setActionMessage(err.response?.data?.error?.message || 'Không thực hiện được thao tác');
+    }
   }
 
   async function handleSyncUsers(id) {
-    const result = await syncDeviceUsers(id);
-    setActionMessage(result.message);
+    try {
+      const result = await syncDeviceUsers(id);
+      setActionMessage(result.message);
+    } catch (err) {
+      setActionMessage(err.response?.data?.error?.message || 'Không thực hiện được thao tác');
+    }
   }
 
   return (
@@ -138,7 +147,7 @@ function DeviceLogsPanel({ devices }) {
         <Table
           rowKey="id"
           columns={[
-            { key: 'event_time', label: 'Giờ', render: (l) => l.event_time.slice(11, 16) },
+            { key: 'event_time', label: 'Giờ', render: (l) => formatTime(l.event_time) },
             { key: 'device_user_id', label: 'Mã NV', render: (l) => <span className="font-mono text-[12.5px]">{l.device_user_id}</span> },
             { key: 'employee_name', label: 'Nhân viên', render: (l) => l.employee_name || '—' },
             { key: 'event_type', label: 'Sự kiện' },
@@ -170,7 +179,7 @@ function Devices() {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-4.5">
+      <div className="flex justify-between items-center mb-5">
         <div className="text-[22px] font-extrabold font-display">Thiết bị</div>
         {offlineCount > 0 && <div className="text-[12.5px] text-danger font-semibold">{offlineCount} thiết bị offline</div>}
       </div>

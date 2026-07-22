@@ -1,14 +1,8 @@
 import KpiCard from '../components/data-display/KpiCard';
 import Badge from '../components/feedback/Badge';
 import { useDashboardSummary } from '../hooks/useDashboardSummary';
-
-const STATUS_BADGE = {
-  on_time: { tone: 'success', label: 'Đúng giờ' },
-  late: { tone: 'warning', label: 'Muộn' },
-  incomplete: { tone: 'neutral', label: 'Chưa hoàn tất' },
-  absent: { tone: 'danger', label: 'Vắng' },
-  manual: { tone: 'info', label: 'Chấm tay' },
-};
+import { formatTime } from '../lib/time';
+import { STATUS_META } from '../lib/statusMeta';
 
 function initials(fullName) {
   return fullName.split(' ').slice(-2).map((w) => w[0]).join('').toUpperCase();
@@ -39,7 +33,7 @@ function Dashboard() {
           <div className="text-[15.5px] font-bold font-display mb-3.5">Chấm công hôm nay</div>
           {data.recent_checkins.length === 0 && <div className="text-[13px] text-ink-400">Chưa có ai chấm công hôm nay</div>}
           {data.recent_checkins.map((r, i) => {
-            const meta = STATUS_BADGE[r.status] || STATUS_BADGE.incomplete;
+            const meta = STATUS_META[r.status] || STATUS_META.incomplete;
             return (
               <div
                 key={r.employee_id + i}
@@ -52,7 +46,7 @@ function Dashboard() {
                   <div className="font-semibold text-[13.5px] truncate">{r.full_name}</div>
                   <div className="text-xs text-ink-400 truncate">{r.department || '—'}</div>
                 </div>
-                <div className="text-[13px] text-ink-600 w-14 text-right">{r.check_in_time.slice(11, 16)}</div>
+                <div className="text-[13px] text-ink-600 w-14 text-right">{formatTime(r.check_in_time)}</div>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
               </div>
             );

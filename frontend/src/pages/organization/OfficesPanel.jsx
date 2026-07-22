@@ -13,6 +13,17 @@ function OfficesPanel() {
   const [form, setForm] = useState(EMPTY_OFFICE);
   const [editingId, setEditingId] = useState(null);
   const [saveError, setSaveError] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  async function toggleActive(office) {
+    setActionError('');
+    try {
+      await updateOffice(office.id, { is_active: !office.is_active });
+      refetch();
+    } catch (err) {
+      setActionError(err.response?.data?.error?.message || 'Không cập nhật được trạng thái');
+    }
+  }
 
   async function submit() {
     setSaveError('');
@@ -54,6 +65,7 @@ function OfficesPanel() {
         {saveError && <div className="text-[13px] text-danger mt-2">{saveError}</div>}
       </div>
       {error && <div className="text-sm text-danger mb-2">{error}</div>}
+      {actionError && <div className="text-sm text-danger mb-2">{actionError}</div>}
       <Table
         rowKey="id"
         columns={[
@@ -84,7 +96,7 @@ function OfficesPanel() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateOffice(o.id, { is_active: !o.is_active }).then(refetch)}
+                  onClick={() => toggleActive(o)}
                   className="px-3 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold"
                 >
                   {o.is_active ? 'Ngừng' : 'Kích hoạt'}

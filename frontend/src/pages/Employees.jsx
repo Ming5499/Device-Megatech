@@ -41,6 +41,7 @@ function Employees() {
   const [form, setForm] = useState(EMPTY_CREATE);
   const [saveError, setSaveError] = useState('');
   const [resetMessage, setResetMessage] = useState('');
+  const [actionError, setActionError] = useState('');
 
   function openCreate() {
     setEditingId(null);
@@ -111,9 +112,19 @@ function Employees() {
     }
   }
 
+  async function handleDelete(id) {
+    setActionError('');
+    try {
+      await deleteEmployee(id);
+      refetch();
+    } catch (err) {
+      setActionError(err.response?.data?.error?.message || 'Không vô hiệu hóa được nhân viên');
+    }
+  }
+
   return (
     <div>
-      <div className="flex justify-between items-center mb-4.5">
+      <div className="flex justify-between items-center mb-5">
         <div className="text-[22px] font-extrabold font-display">Nhân viên</div>
         <Button variant="primary" onClick={openCreate}>+ Thêm nhân viên</Button>
       </div>
@@ -132,12 +143,13 @@ function Employees() {
             label="Vai trò"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            options={[{ value: 'all', label: 'Tất cả' }, { value: 'HR', label: 'HR' }, { value: 'EMPLOYEE', label: 'Employee' }]}
+            options={[{ value: 'all', label: 'Tất cả' }, { value: 'HR', label: 'HR' }, { value: 'EMPLOYEE', label: 'Employee' }, { value: 'DIRECTOR', label: 'Director' }, { value: 'GUARD', label: 'Guard' }]}
           />
         </div>
       </div>
 
       {error && <div className="text-sm text-danger mb-2">{error}</div>}
+      {actionError && <div className="text-sm text-danger mb-2">{actionError}</div>}
       {resetMessage && <div className="text-sm text-primary mb-2">{resetMessage}</div>}
 
       <Table
@@ -157,7 +169,7 @@ function Employees() {
                 <button type="button" onClick={() => openEdit(e)} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Sửa</button>
                 <button type="button" onClick={() => handleResetPassword(e.id)} className="px-3 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Đặt lại MK</button>
                 {currentRole === 'DIRECTOR' && (
-                  <button type="button" onClick={() => deleteEmployee(e.id).then(refetch)} className="px-3 py-1.5 bg-danger-tint text-danger rounded-md text-xs font-semibold">Vô hiệu hóa</button>
+                  <button type="button" onClick={() => handleDelete(e.id)} className="px-3 py-1.5 bg-danger-tint text-danger rounded-md text-xs font-semibold">Vô hiệu hóa</button>
                 )}
               </div>
             ),
@@ -187,7 +199,12 @@ function Employees() {
                 label="Vai trò"
                 value={form.role}
                 onChange={(e) => setForm({ ...form, role: e.target.value })}
-                options={[{ value: 'EMPLOYEE', label: 'Employee' }, { value: 'HR', label: 'HR' }, { value: 'GUARD', label: 'Guard' }, { value: 'DIRECTOR', label: 'Director' }]}
+                options={[
+                  { value: 'EMPLOYEE', label: 'Employee' },
+                  { value: 'HR', label: 'HR' },
+                  { value: 'GUARD', label: 'Guard' },
+                  ...(currentRole === 'HR' ? [] : [{ value: 'DIRECTOR', label: 'Director' }]),
+                ]}
               />
             </>
           )}

@@ -7,14 +7,8 @@ import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useEmployees } from '../hooks/useEmployees';
 import { getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
-
-const STATUS_META = {
-  on_time: { code: 'ĐG', label: 'Đúng giờ', className: 'bg-success-tint text-[#1B7A34]' },
-  late: { code: 'M', label: 'Muộn', className: 'bg-warning-tint text-[#8A6D1A]' },
-  absent: { code: 'V', label: 'Vắng', className: 'bg-danger-tint text-danger' },
-  incomplete: { code: '!', label: 'Chưa hoàn tất', className: 'bg-surface-sunken text-ink-600' },
-  manual: { code: 'T', label: 'Chấm tay', className: 'bg-info-tint text-info' },
-};
+import { toLocalDatetimeInput, fromLocalDatetimeInput } from '../lib/time';
+import { STATUS_META } from '../lib/statusMeta';
 
 function daysInMonth(month, year) {
   return new Date(year, month, 0).getDate();
@@ -61,8 +55,8 @@ function Calendar() {
     setSelectedId(recordId);
     const d = await getAttendanceDetail(recordId);
     setDetail(d);
-    setEditCheckIn(d.check_in_time ? d.check_in_time.slice(0, 16) : '');
-    setEditCheckOut(d.check_out_time ? d.check_out_time.slice(0, 16) : '');
+    setEditCheckIn(toLocalDatetimeInput(d.check_in_time));
+    setEditCheckOut(toLocalDatetimeInput(d.check_out_time));
     setEditNote(d.note || '');
     setSaveError('');
   }
@@ -76,8 +70,8 @@ function Calendar() {
     setSaveError('');
     try {
       await patchAttendanceRecord(selectedId, {
-        check_in_time: editCheckIn ? new Date(editCheckIn).toISOString() : null,
-        check_out_time: editCheckOut ? new Date(editCheckOut).toISOString() : null,
+        check_in_time: fromLocalDatetimeInput(editCheckIn),
+        check_out_time: fromLocalDatetimeInput(editCheckOut),
         note: editNote,
       });
       closeModal();
@@ -101,7 +95,7 @@ function Calendar() {
         </div>
       </div>
 
-      <div className="bg-white border border-line rounded-xl p-4.5 mb-3.5">
+      <div className="bg-white border border-line rounded-xl p-5 mb-3.5">
         <div className="text-[12.5px] font-bold text-ink-400 mb-2.5">BỘ LỌC</div>
         <div className="grid grid-cols-3 gap-3.5">
           <Select label="Phòng ban" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} options={[{ value: 'all', label: 'Tất cả' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]} />

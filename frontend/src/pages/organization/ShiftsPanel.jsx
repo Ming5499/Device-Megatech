@@ -16,6 +16,7 @@ function ShiftsPanel() {
   const [form, setForm] = useState(EMPTY_SHIFT);
   const [editingId, setEditingId] = useState(null);
   const [saveError, setSaveError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   function toggleDay(day) {
     setForm((f) => ({
@@ -50,6 +51,16 @@ function ShiftsPanel() {
       working_days: shift.working_days,
       is_default: shift.is_default,
     });
+  }
+
+  async function toggleActive(shift) {
+    setActionError('');
+    try {
+      await updateShift(shift.id, { is_active: !shift.is_active });
+      refetch();
+    } catch (err) {
+      setActionError(err.response?.data?.error?.message || 'Không cập nhật được trạng thái');
+    }
   }
 
   return (
@@ -87,6 +98,7 @@ function ShiftsPanel() {
         {saveError && <div className="text-[13px] text-danger mt-2">{saveError}</div>}
       </div>
       {error && <div className="text-sm text-danger mb-2">{error}</div>}
+      {actionError && <div className="text-sm text-danger mb-2">{actionError}</div>}
       <Table
         rowKey="id"
         columns={[
@@ -103,7 +115,7 @@ function ShiftsPanel() {
                 <button type="button" onClick={() => startEdit(s)} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Sửa</button>
                 <button
                   type="button"
-                  onClick={() => updateShift(s.id, { is_active: !s.is_active }).then(refetch)}
+                  onClick={() => toggleActive(s)}
                   className="px-3 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold"
                 >
                   {s.is_active ? 'Ngừng' : 'Kích hoạt'}

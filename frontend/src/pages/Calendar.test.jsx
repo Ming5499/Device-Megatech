@@ -63,4 +63,32 @@ describe('Calendar', () => {
       expect(patchAttendanceRecord).toHaveBeenCalledWith('r1', expect.objectContaining({ note: 'Đi công tác' }));
     });
   });
+
+  it('does not corrupt check_in_time on a no-op time save (VN-timezone round-trip regression)', async () => {
+    // check_in_time as stored/returned by the backend: UTC ISO string representing
+    // 08:10 Vietnam-local time (UTC+7, no DST).
+    const originalCheckIn = '2026-07-22T01:10:00+00:00';
+    getAttendanceDetail.mockResolvedValue({
+      id: 'r1', employee: { id: 'e1', full_name: 'Nguyen Van A' }, shift: { name: 'Ca sáng', start_time: '08:00', end_time: '17:00' },
+      date: '2026-07-01', check_in_time: originalCheckIn, check_out_time: null, status: 'on_time', type: 'onsite', device: null, note: '',
+    });
+    patchAttendanceRecord.mockResolvedValue({ id: 'r1', status: 'on_time', note: 'Sửa lỗi chính tả' });
+
+    render(<Calendar />);
+    await screen.findByText('Nguyen Van A');
+    fireEvent.click(screen.getAllByText('ĐG')[1]);
+
+    expect(await screen.findByText('Chi tiết chấm công')).toBeInTheDocument();
+    // Only change the note — the most common real-world edit — and leave the
+    // datetime-local inputs untouched.
+    fireEvent.change(screen.getByLabelText('Ghi chú'), { target: { value: 'Sửa lỗi chính tả' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(patchAttendanceRecord).toHaveBeenCalledWith('r1', expect.objectContaining({
+        // Must equal the ORIGINAL instant, not shifted by +/-7 hours.
+        check_in_time: new Date(originalCheckIn).toISOString(),
+      }));
+    });
+  });
 });

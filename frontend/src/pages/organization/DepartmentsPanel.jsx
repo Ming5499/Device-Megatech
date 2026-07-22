@@ -13,6 +13,17 @@ function DepartmentsPanel() {
   const [form, setForm] = useState(EMPTY_DEPT);
   const [editingId, setEditingId] = useState(null);
   const [saveError, setSaveError] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  async function toggleActive(dept) {
+    setActionError('');
+    try {
+      await updateDepartment(dept.id, { is_active: !dept.is_active });
+      refetch();
+    } catch (err) {
+      setActionError(err.response?.data?.error?.message || 'Không cập nhật được trạng thái');
+    }
+  }
 
   async function submit() {
     setSaveError('');
@@ -44,6 +55,7 @@ function DepartmentsPanel() {
         {saveError && <div className="text-[13px] text-danger mt-2">{saveError}</div>}
       </div>
       {error && <div className="text-sm text-danger mb-2">{error}</div>}
+      {actionError && <div className="text-sm text-danger mb-2">{actionError}</div>}
       <Table
         rowKey="id"
         columns={[
@@ -58,7 +70,7 @@ function DepartmentsPanel() {
                 <button type="button" onClick={() => { setEditingId(d.id); setForm({ name: d.name }); }} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Sửa</button>
                 <button
                   type="button"
-                  onClick={() => updateDepartment(d.id, { is_active: !d.is_active }).then(refetch)}
+                  onClick={() => toggleActive(d)}
                   className="px-3 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold"
                 >
                   {d.is_active ? 'Ngừng' : 'Kích hoạt'}

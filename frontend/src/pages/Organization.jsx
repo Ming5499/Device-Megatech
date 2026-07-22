@@ -8,7 +8,7 @@ function Organization() {
   const [sub, setSub] = useState('shifts');
   return (
     <div>
-      <div className="text-[22px] font-extrabold font-display mb-4.5">Ca làm, Phòng ban & Cơ sở</div>
+      <div className="text-[22px] font-extrabold font-display mb-5">Ca làm, Phòng ban & Cơ sở</div>
       <div className="mb-5">
         <PillTabs
           tabs={[
