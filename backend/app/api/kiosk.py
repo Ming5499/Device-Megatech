@@ -25,6 +25,7 @@ async def kiosk_session(
         httponly=True,
         samesite="strict",
         secure=not settings.debug,
+        max_age=315360000,
     )
     return success_response({"message": "Kiosk session established"})
 

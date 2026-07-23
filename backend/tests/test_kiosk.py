@@ -153,6 +153,8 @@ async def test_kiosk_session_route_sets_cookie(client, db_session):
     assert resp.status_code == 200
     assert resp.json()["success"] is True
     assert "fuwa_kiosk_token" in resp.cookies
+    set_cookie_header = resp.headers.get("set-cookie", "")
+    assert "max-age=" in set_cookie_header.lower()
 
 
 @pytest.mark.asyncio
@@ -240,13 +242,32 @@ async def test_list_kiosk_employees_filters_by_search_query(db_session):
     await _insert_employee_with_dept(db_session, shift_id, full_name="Nguyen Van A")
     await _insert_employee_with_dept(db_session, shift_id, full_name="Tran Thi B")
 
-    all_results = await kiosk_service.list_kiosk_employees(db_session, None)
-    assert len(all_results) == 2
-    assert {"id", "full_name", "photo_url", "department"} <= all_results[0].keys()
+    empty_query = await kiosk_service.list_kiosk_employees(db_session, None)
+    assert empty_query == []
 
     filtered = await kiosk_service.list_kiosk_employees(db_session, "Nguyen")
     assert len(filtered) == 1
     assert filtered[0]["full_name"] == "Nguyen Van A"
+    assert {"id", "full_name", "photo_url", "department"} <= filtered[0].keys()
+
+
+@pytest.mark.asyncio
+async def test_list_kiosk_employees_rejects_too_short_query(db_session):
+    shift_id = await _insert_shift(db_session)
+    await _insert_employee_with_dept(db_session, shift_id, full_name="Nguyen Van A")
+
+    result = await kiosk_service.list_kiosk_employees(db_session, "N")
+    assert result == []
+
+
+@pytest.mark.asyncio
+async def test_list_kiosk_employees_caps_results_at_20(db_session):
+    shift_id = await _insert_shift(db_session)
+    for i in range(25):
+        await _insert_employee_with_dept(db_session, shift_id, full_name=f"Search Match {i:02d}")
+
+    result = await kiosk_service.list_kiosk_employees(db_session, "Search Match")
+    assert len(result) == 20
 
 
 @pytest.mark.asyncio

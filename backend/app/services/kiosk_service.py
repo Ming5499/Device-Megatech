@@ -87,11 +87,14 @@ async def get_recent_events(db: AsyncSession, kiosk: KioskToken, limit: int = 20
 
 
 async def list_kiosk_employees(db: AsyncSession, q: str | None) -> list[dict]:
-    stmt = select(Employee, Department).outerjoin(Department, Department.id == Employee.department_id).where(
-        Employee.is_active == True  # noqa: E712
+    if q is None or len(q.strip()) < 2:
+        return []
+    stmt = (
+        select(Employee, Department)
+        .outerjoin(Department, Department.id == Employee.department_id)
+        .where(Employee.is_active == True, Employee.full_name.ilike(f"%{q}%"))  # noqa: E712
+        .limit(20)
     )
-    if q:
-        stmt = stmt.where(Employee.full_name.ilike(f"%{q}%"))
     rows = (await db.execute(stmt)).all()
     return [
         {"id": str(emp.id), "full_name": emp.full_name, "photo_url": emp.photo_url, "department": dept.name if dept else None}
@@ -162,6 +165,8 @@ async def kiosk_manual_attendance(db: AsyncSession, kiosk: KioskToken, employee_
             if not is_new:
                 raise
             existing = await _find_attendance_record(db, employee.id, shift.id, today)
+            if existing.check_in_time is not None:
+                raise AppError(409, "ALREADY_CHECKED_IN", "Nhân viên đã check-in trong ca hôm nay")
             existing.check_in_time = now
             existing.type = "manual"
             existing.status = calculate_status(now, existing.check_out_time, existing.date, shift)
