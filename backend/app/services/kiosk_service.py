@@ -1,7 +1,8 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
@@ -12,7 +13,9 @@ from app.models.device import Device
 from app.models.device_event import DeviceEvent
 from app.models.employee import Employee
 from app.models.kiosk_token import KioskToken
+from app.models.shift import Shift
 from app.models.visitor_log import VisitorLog
+from app.services.attendance_service import VN_TZ, calculate_status, _find_attendance_record
 
 
 async def create_kiosk_token(db: AsyncSession, device_id: str, office_id: str | None, created_by: str) -> dict:
@@ -115,3 +118,65 @@ async def create_visitor_log(
     await db.commit()
     await db.refresh(log)
     return {"id": str(log.id), "logged_at": log.created_at.isoformat()}
+
+
+async def kiosk_manual_attendance(db: AsyncSession, kiosk: KioskToken, employee_id: str, action: str) -> dict:
+    employee = await db.get(Employee, employee_id)
+    if employee is None or not employee.is_active:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy nhân viên hoặc đã bị vô hiệu hóa")
+    if employee.shift_id is None:
+        raise AppError(404, "NOT_FOUND", "Nhân viên chưa được gán ca làm")
+
+    shift = await db.get(Shift, employee.shift_id)
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(VN_TZ).date()
+
+    record = await _find_attendance_record(db, employee.id, shift.id, today)
+    if record is None and shift.is_overnight:
+        prev_day = today - timedelta(days=1)
+        prev_record = await _find_attendance_record(db, employee.id, shift.id, prev_day)
+        if prev_record is not None:
+            record = prev_record
+            today = prev_day
+
+    if action == "check_in":
+        if record is not None and record.check_in_time is not None:
+            raise AppError(409, "ALREADY_CHECKED_IN", "Nhân viên đã check-in trong ca hôm nay")
+        is_new = record is None
+        if is_new:
+            record = AttendanceRecord(
+                id=uuid.uuid4(), employee_id=employee.id, shift_id=shift.id, date=today,
+                check_in_time=now, type="manual", status=calculate_status(now, None, today, shift),
+                created_at=now, updated_at=now,
+            )
+            db.add(record)
+        else:
+            record.check_in_time = now
+            record.type = "manual"
+            record.status = calculate_status(now, record.check_out_time, record.date, shift)
+            record.updated_at = now
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            if not is_new:
+                raise
+            existing = await _find_attendance_record(db, employee.id, shift.id, today)
+            existing.check_in_time = now
+            existing.type = "manual"
+            existing.status = calculate_status(now, existing.check_out_time, existing.date, shift)
+            existing.updated_at = now
+            record = existing
+    else:
+        if record is None or record.check_in_time is None:
+            raise AppError(404, "NOT_CHECKED_IN", "Nhân viên chưa check-in, không thể check-out")
+        if record.check_out_time is not None:
+            raise AppError(409, "ALREADY_CHECKED_OUT", "Đã check-out trong ca hôm nay")
+        record.check_out_time = now
+        record.type = "manual"
+        record.status = calculate_status(record.check_in_time, now, record.date, shift)
+        record.updated_at = now
+
+    await db.commit()
+    await db.refresh(record)
+    return {"id": str(record.id), "status": record.status, "type": record.type}

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -11,3 +13,8 @@ class VisitorLogCreate(BaseModel):
     id_number: str | None = None
     vehicle_plate: str | None = None
     purpose: str | None = None
+
+
+class KioskManualAttendanceRequest(BaseModel):
+    employee_id: str
+    action: Literal["check_in", "check_out"]

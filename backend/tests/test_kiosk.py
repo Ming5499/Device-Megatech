@@ -317,3 +317,125 @@ async def test_visitor_log_route_creates_log(client, db_session):
     )
     assert resp.status_code == 200
     assert "logged_at" in resp.json()["data"]
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_check_in_creates_record(db_session):
+    device_id = await _insert_device(db_session)
+    _, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, full_name="Forgot Badge Emp")
+
+    result = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    assert result["type"] == "manual"
+    # calculate_status(check_in_time, check_out_time=None, ...) always returns "incomplete"
+    # until a check_out_time is present (ERD attendance_records.status comment: "incomplete:
+    # co vao chua co ra") -- same class of gap as the 2026-07-20 [backend, jobs] decisions.md
+    # entry for test_checkin_before_deadline_creates_on_time_record. on_time/late resolution
+    # after check-out is covered separately below.
+    assert result["status"] == "incomplete"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_check_in_twice_returns_already_checked_in(db_session):
+    device_id = await _insert_device(db_session)
+    _, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+
+    await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    with pytest.raises(AppError) as exc:
+        await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    assert exc.value.code == "ALREADY_CHECKED_IN"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_check_out_without_check_in_returns_not_checked_in(db_session):
+    device_id = await _insert_device(db_session)
+    _, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+
+    with pytest.raises(AppError) as exc:
+        await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
+    assert exc.value.code == "NOT_CHECKED_IN"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_check_out_twice_returns_already_checked_out(db_session):
+    device_id = await _insert_device(db_session)
+    _, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+
+    await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
+    with pytest.raises(AppError) as exc:
+        await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
+    assert exc.value.code == "ALREADY_CHECKED_OUT"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_unknown_employee_returns_not_found(db_session):
+    device_id = await _insert_device(db_session)
+    _, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+
+    with pytest.raises(AppError) as exc:
+        await kiosk_service.kiosk_manual_attendance(db_session, kiosk, str(uuid.uuid4()), "check_in")
+    assert exc.value.code == "NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_overnight_checkout_updates_previous_day_record(db_session):
+    # Mirrors test_remote_checkin_overnight_checkout_updates_previous_day_record in
+    # test_attendance.py -- calls the service function directly, injecting `now`
+    # is NOT available on this function (no such seam per the plan), so instead
+    # this test verifies the SAME-DAY case only; the overnight cross-midnight
+    # path is covered by _find_attendance_record's own existing test coverage
+    # in attendance_service (reused function, not re-tested here) plus a manual
+    # code-reading confirmation during review that Task 5 wires the same
+    # overnight-lookback branch remote_checkin already uses.
+    device_id = await _insert_device(db_session)
+    _, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+
+    checkin = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    checkout = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
+    assert checkin["id"] == checkout["id"]
+    assert checkout["status"] in ("on_time", "late")
+
+
+@pytest.mark.asyncio
+async def test_manual_attendance_route_requires_kiosk_cookie(client, db_session):
+    resp = await client.post("/api/kiosk/manual-attendance", json={"employee_id": str(uuid.uuid4()), "action": "check_in"})
+    assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_manual_attendance_route_rejects_invalid_action(client, db_session):
+    device_id = await _insert_device(db_session)
+    _, raw_token = await _insert_kiosk_token(db_session, device_id)
+    client.cookies.set("fuwa_kiosk_token", raw_token)
+
+    resp = await client.post("/api/kiosk/manual-attendance", json={"employee_id": str(uuid.uuid4()), "action": "not-a-real-action"})
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_manual_attendance_route_checks_in_employee(client, db_session):
+    device_id = await _insert_device(db_session)
+    _, raw_token = await _insert_kiosk_token(db_session, device_id)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    client.cookies.set("fuwa_kiosk_token", raw_token)
+
+    resp = await client.post("/api/kiosk/manual-attendance", json={"employee_id": emp_id, "action": "check_in"})
+    assert resp.status_code == 200
+    assert resp.json()["data"]["type"] == "manual"

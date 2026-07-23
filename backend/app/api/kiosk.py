@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.db.deps import get_db
 from app.models.kiosk_token import KioskToken
 from app.schemas.common import success_response
-from app.schemas.kiosk import VisitorLogCreate
+from app.schemas.kiosk import KioskManualAttendanceRequest, VisitorLogCreate
 from app.services import kiosk_service
 
 router = APIRouter(prefix="/api/kiosk", tags=["kiosk"])
@@ -58,4 +58,14 @@ async def visitor_log(
     result = await kiosk_service.create_visitor_log(
         db, kiosk, payload.visitor_name, payload.id_number, payload.vehicle_plate, payload.purpose
     )
+    return success_response(result)
+
+
+@router.post("/manual-attendance")
+async def manual_attendance(
+    payload: KioskManualAttendanceRequest,
+    kiosk: KioskToken = Depends(get_kiosk_context),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await kiosk_service.kiosk_manual_attendance(db, kiosk, payload.employee_id, payload.action)
     return success_response(result)
