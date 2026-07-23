@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_employee, require_role
 from app.db.deps import get_db
-from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate
+from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate, RemoteCheckinRequest
 from app.schemas.common import success_response
 from app.services import attendance_service
 
@@ -93,3 +93,15 @@ async def post_manual(
         request,
     )
     return success_response({"id": str(record.id), "status": record.status, "type": record.type})
+
+
+@router.post("/remote-checkin")
+async def post_remote_checkin(
+    payload: RemoteCheckinRequest,
+    current: dict = Depends(get_current_employee),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await attendance_service.remote_checkin(
+        db, current["id"], payload.latitude, payload.longitude, payload.accuracy
+    )
+    return success_response(result)

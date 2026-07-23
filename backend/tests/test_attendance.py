@@ -25,23 +25,17 @@ async def _login_as(client, db_session, email, role="DIRECTOR"):
     return resp.json()["data"]["access_token"], emp_id
 
 
-async def _insert_shift(db_session, working_days="{1,2,3,4,5,6,7}", start="00:00", end="23:59", tolerance=600):
-    # NOTE: asyncpg (unlike psycopg2) infers bind-parameter wire types from the
-    # target column and requires a native Python object to encode them -- a raw
-    # str bound against a TIME/INTEGER[] column fails with a DataError even with
-    # an explicit SQL CAST(...), since the cast still resolves the parameter's
-    # wire type to TIME/INTEGER[] rather than TEXT. So we parse the convenience
-    # string params into native types here before binding.
+async def _insert_shift(db_session, working_days="{1,2,3,4,5,6,7}", start="00:00", end="23:59", tolerance=600, is_overnight=False):
     shift_id = str(uuid.uuid4())
     start_time = datetime.strptime(start, "%H:%M").time()
     end_time = datetime.strptime(end, "%H:%M").time()
     wd_list = [int(d) for d in working_days.strip("{}").split(",") if d]
     await db_session.execute(
         text(
-            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days) "
-            "VALUES (:id, 'Test Shift', :start, :end, :tol, :wd)"
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Test Shift', :start, :end, :tol, :wd, :overnight)"
         ),
-        {"id": shift_id, "start": start_time, "end": end_time, "tol": tolerance, "wd": wd_list},
+        {"id": shift_id, "start": start_time, "end": end_time, "tol": tolerance, "wd": wd_list, "overnight": is_overnight},
     )
     await db_session.commit()
     return shift_id
@@ -561,3 +555,191 @@ def test_resolve_gps_radius_falls_back_to_company_when_office_radius_is_null():
 def test_remote_checkin_request_requires_latitude_and_longitude():
     with pytest.raises(ValidationError):
         RemoteCheckinRequest(accuracy=10.0)
+
+
+async def _insert_company(db_session, gps_radius_meters=100):
+    company_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO companies (id, name, timezone, gps_radius_meters, default_work_days, "
+            "default_start_time, default_end_time, default_tolerance_min) "
+            "VALUES (:id, 'Test Co', 'Asia/Ho_Chi_Minh', :radius, '{1,2,3,4,5}', '08:30', '17:30', 10)"
+        ),
+        {"id": company_id, "radius": gps_radius_meters},
+    )
+    await db_session.commit()
+    return company_id
+
+
+async def _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=None):
+    office_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO offices (id, name, latitude, longitude, gps_radius_meters, is_active) "
+            "VALUES (:id, 'Test Office', :lat, :lng, :radius, true)"
+        ),
+        {"id": office_id, "lat": latitude, "lng": longitude, "radius": gps_radius_meters},
+    )
+    await db_session.commit()
+    return office_id
+
+
+async def _insert_remote_employee(db_session, shift_id, office_id, full_name="Remote Emp", allow_remote=True):
+    emp_id = str(uuid.uuid4())
+    email = f"{uuid.uuid4().hex[:8]}@company.com"
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, office_id, allow_remote, is_active) "
+            "VALUES (:id, :name, :email, :hash, 'EMPLOYEE', :shift_id, :office_id, :remote, true)"
+        ),
+        {"id": emp_id, "name": full_name, "email": email, "hash": hash_password("Secret@123"),
+         "shift_id": shift_id, "office_id": office_id, "remote": allow_remote},
+    )
+    await db_session.commit()
+    return emp_id, email
+
+
+async def _login_remote_employee(client, email):
+    resp = await client.post("/api/auth/login", json={"email": email, "password": "Secret@123"})
+    return resp.json()["data"]["access_token"]
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_creates_record_within_radius(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        json={"latitude": 16.0678, "longitude": 108.2208, "accuracy": 10.0},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["action"] == "check_in"
+    assert body["check_in_time"] is not None
+    assert body["check_out_time"] is None
+    assert body["distance_meters"] == 0
+    assert body["office"] == "Test Office"
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_second_call_checks_out(client, db_session):
+    await _insert_company(db_session)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"latitude": 16.0678, "longitude": 108.2208}
+
+    await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
+    response = await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["action"] == "check_out"
+    assert body["check_out_time"] is not None
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_third_call_returns_409(client, db_session):
+    await _insert_company(db_session)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"latitude": 16.0678, "longitude": 108.2208}
+
+    await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
+    await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
+    response = await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "ALREADY_CHECKED_OUT"
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_rejects_when_allow_remote_false(client, db_session):
+    await _insert_company(db_session)
+    shift_id = await _insert_shift(db_session)
+    office_id = await _insert_office(db_session)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id, allow_remote=False)
+    token = await _login_remote_employee(client, email)
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        json={"latitude": 16.0678, "longitude": 108.2208},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "REMOTE_NOT_ALLOWED"
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_rejects_location_too_far(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=100)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+
+    # ~0.01 degree latitude difference is ~1113m away — well outside a 100m radius.
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        json={"latitude": 16.0778, "longitude": 108.2208},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    body = response.json()["error"]
+    assert body["code"] == "LOCATION_TOO_FAR"
+    assert body["details"]["limit_meters"] == 100
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_rejects_when_no_office_assigned(client, db_session):
+    await _insert_company(db_session)
+    shift_id = await _insert_shift(db_session)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id=None)
+    token = await _login_remote_employee(client, email)
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        json={"latitude": 16.0678, "longitude": 108.2208},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "OFFICE_NOT_ASSIGNED"
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_overnight_checkout_updates_previous_day_record(client, db_session):
+    # Calls the service function directly (bypassing the HTTP layer) because remote_checkin
+    # always uses real wall-clock time for check-in/check-out via the API — there is no way
+    # to make two live HTTP calls land on different calendar days within a fast test. `now`
+    # is a test-only seam (see this task's Interfaces note); the route never passes it.
+    await _insert_company(db_session)
+    shift_id = await _insert_shift(db_session, start="20:00", end="08:00", tolerance=15, is_overnight=True)
+    office_id = await _insert_office(db_session)
+    emp_id, _ = await _insert_remote_employee(db_session, shift_id, office_id)
+
+    checkin_at = datetime(2026, 7, 20, 13, 5, tzinfo=timezone.utc)  # 20:05 VN on 2026-07-20
+    checkout_at = datetime(2026, 7, 21, 0, 50, tzinfo=timezone.utc)  # 07:50 VN on 2026-07-21
+
+    await attendance_service.remote_checkin(db_session, emp_id, 16.0678, 108.2208, None, now=checkin_at)
+    result = await attendance_service.remote_checkin(db_session, emp_id, 16.0678, 108.2208, None, now=checkout_at)
+
+    assert result["action"] == "check_out"
+    rows = (await db_session.execute(
+        text("SELECT date FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    )).fetchall()
+    assert len(rows) == 1
+    assert rows[0].date == date(2026, 7, 20)

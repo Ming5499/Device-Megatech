@@ -11,10 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import AppError
 from app.models.audit_log import AuditLog
 from app.models.attendance_record import AttendanceRecord
+from app.models.company import Company
 from app.models.department import Department
 from app.models.device import Device
 from app.models.device_event import DeviceEvent
 from app.models.employee import Employee
+from app.models.office import Office
 from app.models.shift import Shift
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -359,3 +361,95 @@ def haversine_distance_meters(lat1: float, lng1: float, lat2: float, lng2: float
 
 def resolve_gps_radius(office, company) -> int:
     return office.gps_radius_meters if office.gps_radius_meters is not None else company.gps_radius_meters
+
+
+async def _find_attendance_record(db: AsyncSession, employee_id: str, shift_id: str, record_date: date) -> AttendanceRecord | None:
+    result = await db.execute(
+        select(AttendanceRecord).where(
+            AttendanceRecord.employee_id == employee_id,
+            AttendanceRecord.shift_id == shift_id,
+            AttendanceRecord.date == record_date,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def remote_checkin(
+    db: AsyncSession,
+    employee_id: str,
+    latitude: float,
+    longitude: float,
+    accuracy: float | None,
+    now: datetime | None = None,
+) -> dict:
+    now = now or datetime.now(timezone.utc)
+
+    employee = await db.get(Employee, employee_id)
+    if not employee.allow_remote:
+        raise AppError(403, "REMOTE_NOT_ALLOWED", "Tài khoản này không được phép chấm công remote")
+    if employee.office_id is None:
+        raise AppError(404, "OFFICE_NOT_ASSIGNED", "Nhân viên chưa được gán cơ sở")
+
+    office = await db.get(Office, employee.office_id)
+    company = (await db.execute(select(Company).limit(1))).scalar_one()
+    radius = resolve_gps_radius(office, company)
+    distance = haversine_distance_meters(latitude, longitude, float(office.latitude), float(office.longitude))
+    if distance > radius:
+        raise AppError(
+            403, "LOCATION_TOO_FAR", f"Vị trí cách cơ sở {round(distance)}m, giới hạn {radius}m",
+            {"distance_meters": round(distance), "limit_meters": radius},
+        )
+
+    shift = await db.get(Shift, employee.shift_id)
+    today = now.astimezone(VN_TZ).date()
+
+    record = await _find_attendance_record(db, employee.id, shift.id, today)
+    if record is None and shift.is_overnight:
+        prev_day = today - timedelta(days=1)
+        prev_record = await _find_attendance_record(db, employee.id, shift.id, prev_day)
+        if prev_record is not None:
+            record = prev_record
+            today = prev_day
+
+    is_new = record is None
+    if is_new:
+        record = AttendanceRecord(
+            id=uuid.uuid4(), employee_id=employee.id, shift_id=shift.id, date=today,
+            check_in_time=now, type="remote", status=calculate_status(now, None, today, shift),
+            check_in_lat=latitude, check_in_lng=longitude, check_in_accuracy=accuracy,
+            created_at=now, updated_at=now,
+        )
+        db.add(record)
+        action = "check_in"
+    elif record.check_out_time is None:
+        record.check_out_time = now
+        record.status = calculate_status(record.check_in_time, record.check_out_time, record.date, shift)
+        record.updated_at = now
+        action = "check_out"
+    else:
+        raise AppError(409, "ALREADY_CHECKED_OUT", "Đã check-out trong ca hôm nay")
+
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        if not is_new:
+            raise
+        existing = await _find_attendance_record(db, employee.id, shift.id, today)
+        existing.check_out_time = now
+        existing.status = calculate_status(existing.check_in_time, existing.check_out_time, existing.date, shift)
+        existing.updated_at = now
+        record = existing
+        action = "check_out"
+
+    await db.commit()
+    await db.refresh(record)
+    return {
+        "id": str(record.id),
+        "status": record.status,
+        "action": action,
+        "check_in_time": record.check_in_time.isoformat() if record.check_in_time else None,
+        "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
+        "distance_meters": round(distance),
+        "office": office.name,
+    }
