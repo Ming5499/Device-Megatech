@@ -9,8 +9,11 @@ from app.models.device_event import DeviceEvent
 from app.models.device_command import DeviceCommand
 from app.models.attendance_record import AttendanceRecord
 from app.models.audit_log import AuditLog
+from app.models.kiosk_token import KioskToken
+from app.models.visitor_log import VisitorLog
 
 __all__ = [
     "Company", "Office", "Shift", "Department", "Employee", "RefreshToken",
     "Device", "DeviceEvent", "DeviceCommand", "AttendanceRecord", "AuditLog",
+    "KioskToken", "VisitorLog",
 ]
