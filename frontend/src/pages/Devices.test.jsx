@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Devices from './Devices';
 import { useAuthStore } from '../store/authStore';
@@ -10,10 +10,11 @@ vi.mock('../api/devices', () => ({
   syncDeviceTime: vi.fn(),
   syncDeviceUsers: vi.fn(),
   getDeviceEvents: vi.fn(),
+  createKioskToken: vi.fn(),
 }));
 vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
 
-import { getDevices, pingDevice, getDeviceEvents } from '../api/devices';
+import { getDevices, pingDevice, getDeviceEvents, createKioskToken } from '../api/devices';
 import { getOffices } from '../api/offices';
 
 describe('Devices', () => {
@@ -46,5 +47,18 @@ describe('Devices', () => {
     fireEvent.change(screen.getByLabelText('Chọn thiết bị'), { target: { value: 'dev1' } });
 
     expect(await screen.findByText('Nguyen Van A')).toBeInTheDocument();
+  });
+
+  it('creates a kiosk token and shows the setup URL', async () => {
+    createKioskToken.mockResolvedValue({ kiosk_token: 'abc123', setup_url: 'https://domain/kiosk?t=abc123' });
+    render(<Devices />);
+    await screen.findByText('May cong 1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo Kiosk Token' }));
+
+    await waitFor(() => {
+      expect(createKioskToken).toHaveBeenCalledWith('dev1');
+    });
+    expect(await screen.findByText('https://domain/kiosk?t=abc123')).toBeInTheDocument();
   });
 });

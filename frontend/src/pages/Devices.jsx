@@ -10,7 +10,7 @@ import Table from '../components/data-display/Table';
 import DeviceStatusDot from '../components/data-display/DeviceStatusDot';
 import { useDevices } from '../hooks/useDevices';
 import { useOffices } from '../hooks/useOffices';
-import { createDevice, pingDevice, syncDeviceTime, syncDeviceUsers, getDeviceEvents } from '../api/devices';
+import { createDevice, pingDevice, syncDeviceTime, syncDeviceUsers, getDeviceEvents, createKioskToken } from '../api/devices';
 import { useAuthStore } from '../store/authStore';
 import { formatTime } from '../lib/time';
 
@@ -20,6 +20,7 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_DEVICE);
   const [saveError, setSaveError] = useState('');
+  const [kioskResult, setKioskResult] = useState(null);
 
   async function submit() {
     setSaveError('');
@@ -60,6 +61,15 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
     }
   }
 
+  async function handleCreateKioskToken(deviceId) {
+    try {
+      const result = await createKioskToken(deviceId);
+      setKioskResult(result);
+    } catch (err) {
+      setActionMessage(err.response?.data?.error?.message || 'Không tạo được kiosk token');
+    }
+  }
+
   return (
     <div>
       <div className="flex justify-end mb-3.5">
@@ -81,6 +91,9 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
                 <button type="button" onClick={() => handlePing(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Ping</button>
                 <button type="button" onClick={() => handleSyncTime(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Sync giờ</button>
                 <button type="button" onClick={() => handleSyncUsers(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Sync NV</button>
+                {currentRole === 'DIRECTOR' && (
+                  <button type="button" onClick={() => handleCreateKioskToken(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Tạo Kiosk Token</button>
+                )}
               </div>
             ),
           },
@@ -106,6 +119,16 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
           <Input label="Port" type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} />
         </div>
         {saveError && <div className="text-[13px] text-danger mt-3">{saveError}</div>}
+      </Modal>
+      <Modal open={!!kioskResult} title="Kiosk Token đã tạo" onClose={() => setKioskResult(null)} footer={
+        <Button variant="secondary" onClick={() => setKioskResult(null)}>Đóng</Button>
+      }>
+        {kioskResult && (
+          <div className="flex flex-col gap-2 min-w-[420px]">
+            <div className="text-[13px] text-ink-400">Setup URL (mở trên trình duyệt màn hình kiosk):</div>
+            <div className="text-[13px] font-mono break-all">{kioskResult.setup_url}</div>
+          </div>
+        )}
       </Modal>
     </div>
   );

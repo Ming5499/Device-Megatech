@@ -29,3 +29,8 @@ export async function getDeviceEvents(id, params) {
   const { data } = await api.get(`/api/devices/${id}/events`, { params });
   return data.data;
 }
+
+export async function createKioskToken(deviceId) {
+  const { data } = await api.post('/api/auth/kiosk-token', { device_id: deviceId });
+  return data.data;
+}
