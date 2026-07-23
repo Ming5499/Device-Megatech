@@ -6,7 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
 from app.core.config import settings
+from app.models.attendance_record import AttendanceRecord
+from app.models.department import Department
 from app.models.device import Device
+from app.models.device_event import DeviceEvent
+from app.models.employee import Employee
 from app.models.kiosk_token import KioskToken
 
 
@@ -47,3 +51,45 @@ async def validate_and_touch_kiosk_token(db: AsyncSession, raw_token: str | None
     await db.commit()
     await db.refresh(kiosk)
     return kiosk
+
+
+STATUS_LABELS = {"on_time": "Đúng giờ", "late": "Muộn", "absent": "Vắng", "incomplete": "Chưa hoàn tất"}
+
+
+async def get_recent_events(db: AsyncSession, kiosk: KioskToken, limit: int = 20) -> list[dict]:
+    rows = (
+        await db.execute(
+            select(DeviceEvent, AttendanceRecord, Employee, Department)
+            .join(AttendanceRecord, AttendanceRecord.source_event_id == DeviceEvent.id)
+            .join(Employee, Employee.id == AttendanceRecord.employee_id)
+            .outerjoin(Department, Department.id == Employee.department_id)
+            .where(DeviceEvent.device_id == kiosk.device_id)
+            .order_by(DeviceEvent.event_time.desc())
+            .limit(limit)
+        )
+    ).all()
+    return [
+        {
+            "employee_name": emp.full_name,
+            "photo_url": emp.photo_url,
+            "department": dept.name if dept else None,
+            "check_in_time": rec.check_in_time.isoformat() if rec.check_in_time else None,
+            "status": rec.status,
+            "status_label": STATUS_LABELS.get(rec.status, rec.status),
+            "verify_mode": event.verify_mode,
+        }
+        for event, rec, emp, dept in rows
+    ]
+
+
+async def list_kiosk_employees(db: AsyncSession, q: str | None) -> list[dict]:
+    stmt = select(Employee, Department).outerjoin(Department, Department.id == Employee.department_id).where(
+        Employee.is_active == True  # noqa: E712
+    )
+    if q:
+        stmt = stmt.where(Employee.full_name.ilike(f"%{q}%"))
+    rows = (await db.execute(stmt)).all()
+    return [
+        {"id": str(emp.id), "full_name": emp.full_name, "photo_url": emp.photo_url, "department": dept.name if dept else None}
+        for emp, dept in rows
+    ]

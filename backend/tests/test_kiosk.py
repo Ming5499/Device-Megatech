@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import text
@@ -159,3 +159,117 @@ async def test_kiosk_session_route_rejects_invalid_token(client, db_session):
     resp = await client.get("/api/kiosk/session?t=bogus")
     assert resp.status_code == 401
     assert resp.json()["error"]["code"] == "INVALID_KIOSK_TOKEN"
+
+
+async def _insert_shift(db_session, working_days="{1,2,3,4,5,6,7}"):
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days) "
+            "VALUES (:id, 'T', '08:30', '17:30', 10, :wd)"
+        ),
+        {"id": shift_id, "wd": [1, 2, 3, 4, 5, 6, 7]},
+    )
+    await db_session.commit()
+    return shift_id
+
+
+async def _insert_employee_with_dept(db_session, shift_id, department_id=None, full_name="Kiosk Emp", photo_url=None):
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, department_id, photo_url, allow_remote, is_active) "
+            "VALUES (:id, :name, :email, 'x', 'EMPLOYEE', :shift_id, :dept_id, :photo, false, true)"
+        ),
+        {"id": emp_id, "name": full_name, "email": f"{uuid.uuid4().hex[:8]}@company.com",
+         "shift_id": shift_id, "dept_id": department_id, "photo": photo_url},
+    )
+    await db_session.commit()
+    return emp_id
+
+
+async def _insert_device_event_and_record(db_session, device_id, employee_id, shift_id, verify_mode="face", status="on_time"):
+    event_id = str(uuid.uuid4())
+    event_time = datetime.now(timezone.utc)
+    await db_session.execute(
+        text(
+            "INSERT INTO device_events (id, device_id, device_user_id, event_type, event_time, verify_mode, raw_payload, processed) "
+            "VALUES (:id, :device_id, 'du1', 'checkin', :time, :vm, '{}'::jsonb, true)"
+        ),
+        {"id": event_id, "device_id": device_id, "time": event_time, "vm": verify_mode},
+    )
+    record_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (id, employee_id, shift_id, date, check_in_time, status, type, source_event_id) "
+            "VALUES (:id, :emp, :shift, :date, :cin, :status, 'onsite', :event_id)"
+        ),
+        {"id": record_id, "emp": employee_id, "shift": shift_id, "date": event_time.date(),
+         "cin": event_time, "status": status, "event_id": event_id},
+    )
+    await db_session.commit()
+    return event_id, record_id
+
+
+@pytest.mark.asyncio
+async def test_recent_events_filters_by_kiosk_device(db_session):
+    device_a = await _insert_device(db_session, name="Device A")
+    device_b = await _insert_device(db_session, name="Device B")
+    kiosk_a_id, token_a = await _insert_kiosk_token(db_session, device_a)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    # Distinct employee for device B's event: attendance_records has a
+    # UNIQUE (employee_id, shift_id, date) constraint, so re-using emp_id
+    # for a second same-day/same-shift record would raise a UniqueViolationError.
+    other_emp_id = await _insert_employee_with_dept(db_session, shift_id, full_name="Other Emp")
+    await _insert_device_event_and_record(db_session, device_a, emp_id, shift_id)
+    await _insert_device_event_and_record(db_session, device_b, other_emp_id, shift_id)
+
+    kiosk_a = await kiosk_service.validate_and_touch_kiosk_token(db_session, token_a)
+    events = await kiosk_service.get_recent_events(db_session, kiosk_a, limit=20)
+    assert len(events) == 1
+    assert events[0]["employee_name"] == "Kiosk Emp"
+    assert events[0]["verify_mode"] == "face"
+    assert events[0]["status_label"] == "Đúng giờ"
+
+
+@pytest.mark.asyncio
+async def test_list_kiosk_employees_filters_by_search_query(db_session):
+    shift_id = await _insert_shift(db_session)
+    await _insert_employee_with_dept(db_session, shift_id, full_name="Nguyen Van A")
+    await _insert_employee_with_dept(db_session, shift_id, full_name="Tran Thi B")
+
+    all_results = await kiosk_service.list_kiosk_employees(db_session, None)
+    assert len(all_results) == 2
+    assert {"id", "full_name", "photo_url", "department"} <= all_results[0].keys()
+
+    filtered = await kiosk_service.list_kiosk_employees(db_session, "Nguyen")
+    assert len(filtered) == 1
+    assert filtered[0]["full_name"] == "Nguyen Van A"
+
+
+@pytest.mark.asyncio
+async def test_recent_events_route_requires_kiosk_cookie(client, db_session):
+    resp = await client.get("/api/kiosk/recent-events")
+    assert resp.status_code == 401
+    assert resp.json()["error"]["code"] == "INVALID_KIOSK_TOKEN"
+
+
+@pytest.mark.asyncio
+async def test_recent_events_route_returns_events_with_valid_cookie(client, db_session):
+    device_id = await _insert_device(db_session)
+    _, raw_token = await _insert_kiosk_token(db_session, device_id)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    await _insert_device_event_and_record(db_session, device_id, emp_id, shift_id)
+
+    client.cookies.set("fuwa_kiosk_token", raw_token)
+    resp = await client.get("/api/kiosk/recent-events")
+    assert resp.status_code == 200
+    assert len(resp.json()["data"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_kiosk_employees_route_requires_kiosk_cookie(client, db_session):
+    resp = await client.get("/api/kiosk/employees")
+    assert resp.status_code == 401

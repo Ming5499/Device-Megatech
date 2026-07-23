@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_kiosk_context
 from app.core.config import settings
 from app.db.deps import get_db
+from app.models.kiosk_token import KioskToken
 from app.schemas.common import success_response
 from app.services import kiosk_service
 
@@ -24,3 +26,23 @@ async def kiosk_session(
         secure=not settings.debug,
     )
     return success_response({"message": "Kiosk session established"})
+
+
+@router.get("/recent-events")
+async def recent_events(
+    limit: int = Query(default=20, ge=1, le=50),
+    kiosk: KioskToken = Depends(get_kiosk_context),
+    db: AsyncSession = Depends(get_db),
+):
+    events = await kiosk_service.get_recent_events(db, kiosk, limit)
+    return success_response(events)
+
+
+@router.get("/employees")
+async def kiosk_employees(
+    q: str | None = None,
+    kiosk: KioskToken = Depends(get_kiosk_context),
+    db: AsyncSession = Depends(get_db),
+):
+    employees = await kiosk_service.list_kiosk_employees(db, q)
+    return success_response(employees)
