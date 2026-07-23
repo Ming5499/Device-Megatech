@@ -24,3 +24,8 @@ export async function postManualAttendance(payload) {
   const { data } = await api.post('/api/attendance/manual', payload);
   return data.data;
 }
+
+export async function postRemoteCheckin(payload) {
+  const { data } = await api.post('/api/attendance/remote-checkin', payload);
+  return data.data;
+}

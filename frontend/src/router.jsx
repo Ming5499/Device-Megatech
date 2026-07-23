@@ -8,12 +8,14 @@ import AttendanceDaily from './pages/AttendanceDaily';
 import Devices from './pages/Devices';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppShell from './components/layout/AppShell';
+import RemoteCheckin from './pages/RemoteCheckin';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
   {
     element: <ProtectedRoute />,
     children: [
+      { path: '/remote-checkin', element: <RemoteCheckin /> },
       {
         element: <AppShell />,
         children: [
