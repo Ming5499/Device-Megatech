@@ -439,3 +439,32 @@ async def test_manual_attendance_route_checks_in_employee(client, db_session):
     resp = await client.post("/api/kiosk/manual-attendance", json={"employee_id": emp_id, "action": "check_in"})
     assert resp.status_code == 200
     assert resp.json()["data"]["type"] == "manual"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_check_out_preserves_original_type(db_session):
+    device_id = await _insert_device(db_session)
+    _, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+
+    # Simulate a real device check-in (type='onsite') that never got checked out.
+    record_id = str(uuid.uuid4())
+    check_in_time = datetime.now(timezone.utc)
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (id, employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:id, :emp, :shift, :date, :cin, 'incomplete', 'onsite')"
+        ),
+        {"id": record_id, "emp": emp_id, "shift": shift_id, "date": check_in_time.date(), "cin": check_in_time},
+    )
+    await db_session.commit()
+
+    result = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
+    assert result["id"] == record_id
+
+    row = (await db_session.execute(
+        text("SELECT type FROM attendance_records WHERE id = :id"), {"id": record_id}
+    )).fetchone()
+    assert row.type == "onsite"

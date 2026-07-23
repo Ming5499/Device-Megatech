@@ -173,7 +173,6 @@ async def kiosk_manual_attendance(db: AsyncSession, kiosk: KioskToken, employee_
         if record.check_out_time is not None:
             raise AppError(409, "ALREADY_CHECKED_OUT", "Đã check-out trong ca hôm nay")
         record.check_out_time = now
-        record.type = "manual"
         record.status = calculate_status(record.check_in_time, now, record.date, shift)
         record.updated_at = now
 
