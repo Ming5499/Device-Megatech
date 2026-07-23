@@ -143,3 +143,20 @@ async def test_upload_logo_requires_director(client, db_session, tmp_path, monke
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_patch_settings_ignores_explicit_null_fields(client, db_session):
+    await _insert_company(db_session, name="Keep Me")
+    token, _ = await _login_as(client, db_session, "director-settings5@company.com")
+
+    resp = await client.patch(
+        "/api/settings", json={"company_name": None, "gps_radius_meters": 300},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200
+
+    get_resp = await client.get("/api/settings", headers={"Authorization": f"Bearer {token}"})
+    data = get_resp.json()["data"]
+    assert data["company_name"] == "Keep Me"
+    assert data["gps_radius_meters"] == 300

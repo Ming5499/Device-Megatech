@@ -31,7 +31,7 @@ async def get_settings(db: AsyncSession) -> dict:
 
 async def update_settings(db: AsyncSession, data: SettingsUpdate) -> None:
     company = (await db.execute(select(Company).limit(1))).scalar_one()
-    updates = data.model_dump(exclude_unset=True)
+    updates = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
 
     if "company_name" in updates:
         company.name = updates.pop("company_name")
