@@ -1,7 +1,9 @@
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
 
 import pytest
+from openpyxl import load_workbook
 from sqlalchemy import text
 
 from app.core.security import hash_password
@@ -238,6 +240,55 @@ async def test_overtime_route_requires_director_or_hr_role(client, db_session):
     token, _ = await _login_as(client, db_session, "emp-reports2@company.com", role="EMPLOYEE")
     resp = await client.get(
         "/api/reports/overtime", params={"month": 7, "year": 2026},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 403
+
+
+def test_build_monthly_report_xlsx_writes_header_and_rows():
+    report = {
+        "period": "01/07/2026 - 31/07/2026",
+        "records": [
+            {"employee": {"id": "e1", "full_name": "Nguyen Van A"}, "department": "IT", "shift": "Ca sáng",
+             "on_time": 20, "late": 1, "absent": 0, "incomplete": 1, "total_working_days": 22},
+        ],
+    }
+    from app.services.report_export_service import build_monthly_report_xlsx
+
+    buffer = build_monthly_report_xlsx(report)
+    wb = load_workbook(buffer)
+    ws = wb.active
+    header = [c.value for c in ws[1]]
+    assert header == ["Họ tên", "Phòng ban", "Ca", "Đúng giờ", "Muộn", "Vắng", "Chưa hoàn tất", "Tổng công"]
+    row = [c.value for c in ws[2]]
+    assert row == ["Nguyen Van A", "IT", "Ca sáng", 20, 1, 0, 1, 22]
+
+
+@pytest.mark.asyncio
+async def test_export_route_returns_xlsx_with_correct_headers(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-reports2@company.com")
+    shift_id = await _insert_shift(db_session)
+    await _insert_employee(db_session, shift_id, full_name="Export Emp")
+
+    resp = await client.get(
+        "/api/reports/monthly/export", params={"month": 7, "year": 2026},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assert 'attachment; filename="cham_cong_2026-07-01_2026-07-31.xlsx"' == resp.headers["content-disposition"]
+
+    wb = load_workbook(BytesIO(resp.content))
+    ws = wb.active
+    values = [c.value for c in ws[2]]
+    assert values[0] == "Export Emp"
+
+
+@pytest.mark.asyncio
+async def test_export_route_requires_director_or_hr_role(client, db_session):
+    token, _ = await _login_as(client, db_session, "emp-reports3@company.com", role="EMPLOYEE")
+    resp = await client.get(
+        "/api/reports/monthly/export", params={"month": 7, "year": 2026},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 403
