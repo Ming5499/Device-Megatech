@@ -184,3 +184,60 @@ async def test_monthly_route_is_cached_for_300_seconds(client, db_session):
     )
     row2 = next(r for r in resp2.json()["data"]["records"] if r["employee"]["id"] == emp_id)
     assert row2["on_time"] == 0  # still cached, doesn't see the new record yet
+
+
+@pytest.mark.asyncio
+async def test_overtime_report_caps_at_standard_shift_hours_on_working_day(db_session):
+    shift_id = await _insert_shift(db_session, working_days="{1,2,3,4,5}", start="08:30", end="17:30")  # 9h standard
+    emp_id = await _insert_employee(db_session, shift_id, full_name="OT Emp")
+
+    # 2026-07-20 is a Monday (working day) -- worked 08:00-19:00 = 11h, standard 9h -> 2h OT
+    check_in = datetime(2026, 7, 20, 1, 0, tzinfo=timezone.utc)   # 08:00 VN
+    check_out = datetime(2026, 7, 20, 12, 0, tzinfo=timezone.utc)  # 19:00 VN
+    await _insert_record(db_session, emp_id, shift_id, date(2026, 7, 20), "late", check_in=check_in, check_out=check_out)
+
+    result = await report_service.get_overtime_report(db_session, date(2026, 7, 20), date(2026, 7, 20))
+    row = next(r for r in result["records"] if r["employee"]["id"] == emp_id)
+    assert row["days"] == 1
+    assert row["hours"] == pytest.approx(2.0)
+
+
+@pytest.mark.asyncio
+async def test_overtime_report_counts_full_duration_on_day_off(db_session):
+    shift_id = await _insert_shift(db_session, working_days="{1,2,3,4,5}", start="08:30", end="17:30")
+    emp_id = await _insert_employee(db_session, shift_id, full_name="OT Weekend Emp")
+
+    # 2026-07-25 is a Saturday -- not in working_days -- entire duration is OT
+    check_in = datetime(2026, 7, 25, 1, 0, tzinfo=timezone.utc)   # 08:00 VN
+    check_out = datetime(2026, 7, 25, 5, 0, tzinfo=timezone.utc)  # 12:00 VN
+    await _insert_record(db_session, emp_id, shift_id, date(2026, 7, 25), "on_time", check_in=check_in, check_out=check_out)
+
+    result = await report_service.get_overtime_report(db_session, date(2026, 7, 25), date(2026, 7, 25))
+    row = next(r for r in result["records"] if r["employee"]["id"] == emp_id)
+    assert row["days"] == 1
+    assert row["hours"] == pytest.approx(4.0)
+
+
+@pytest.mark.asyncio
+async def test_overtime_report_ignores_incomplete_and_absent_records(db_session):
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="No OT Emp")
+
+    now = datetime.now(timezone.utc)
+    await _insert_record(db_session, emp_id, shift_id, date(2026, 7, 20), "absent")
+    await _insert_record(db_session, emp_id, shift_id, date(2026, 7, 21), "incomplete", check_in=now)
+
+    result = await report_service.get_overtime_report(db_session, date(2026, 7, 20), date(2026, 7, 21))
+    row = next(r for r in result["records"] if r["employee"]["id"] == emp_id)
+    assert row["days"] == 0
+    assert row["hours"] == 0
+
+
+@pytest.mark.asyncio
+async def test_overtime_route_requires_director_or_hr_role(client, db_session):
+    token, _ = await _login_as(client, db_session, "emp-reports2@company.com", role="EMPLOYEE")
+    resp = await client.get(
+        "/api/reports/overtime", params={"month": 7, "year": 2026},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 403

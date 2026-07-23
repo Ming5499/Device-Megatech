@@ -1,6 +1,6 @@
 import calendar
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -116,3 +116,85 @@ async def get_monthly_report_cached(
     result = await get_monthly_report(db, start_date, end_date, dept_id, emp_id)
     await redis.set(key, json.dumps(result), ex=CACHE_TTL_SECONDS)
     return result
+
+
+def _shift_standard_hours(shift: Shift) -> float:
+    start = datetime.combine(date(2000, 1, 1), shift.start_time)
+    end = datetime.combine(date(2000, 1, 1), shift.end_time)
+    if end <= start:
+        end += timedelta(days=1)
+    return (end - start).total_seconds() / 3600
+
+
+async def get_overtime_report(
+    db: AsyncSession, start_date: date, end_date: date, dept_id: str | None = None, emp_id: str | None = None
+) -> dict:
+    employees = await _scoped_employees(db, dept_id, emp_id)
+    if not employees:
+        return {"period": _period_label(start_date, end_date), "records": []}
+
+    dept_ids = {e.department_id for e in employees if e.department_id is not None}
+    departments = (
+        (await db.execute(select(Department).where(Department.id.in_(dept_ids)))).scalars().all() if dept_ids else []
+    )
+    dept_by_id = {d.id: d for d in departments}
+
+    emp_by_id = {e.id: e for e in employees}
+    emp_ids = list(emp_by_id.keys())
+    records = (
+        await db.execute(
+            select(AttendanceRecord).where(
+                AttendanceRecord.employee_id.in_(emp_ids),
+                AttendanceRecord.date >= start_date,
+                AttendanceRecord.date <= end_date,
+                AttendanceRecord.check_in_time.is_not(None),
+                AttendanceRecord.check_out_time.is_not(None),
+            )
+        )
+    ).scalars().all()
+
+    record_shift_ids = {r.shift_id for r in records}
+    shifts = (
+        (await db.execute(select(Shift).where(Shift.id.in_(record_shift_ids)))).scalars().all()
+        if record_shift_ids else []
+    )
+    shift_by_id = {s.id: s for s in shifts}
+
+    # Also resolve each employee's *current* shift for display (an employee with zero
+    # qualifying OT records still gets a 0/0 row, using their current shift's name).
+    current_shift_ids = {e.shift_id for e in employees}
+    current_shifts = (
+        (await db.execute(select(Shift).where(Shift.id.in_(current_shift_ids)))).scalars().all()
+        if current_shift_ids else []
+    )
+    current_shift_by_id = {s.id: s for s in current_shifts}
+
+    days_by_emp: dict = {}
+    hours_by_emp: dict = {}
+    for r in records:
+        shift = shift_by_id.get(r.shift_id)
+        if shift is None:
+            continue
+        worked_hours = (r.check_out_time - r.check_in_time).total_seconds() / 3600
+        if r.date.isoweekday() in shift.working_days:
+            ot_hours = max(0.0, worked_hours - _shift_standard_hours(shift))
+        else:
+            ot_hours = worked_hours
+        if ot_hours > 0:
+            days_by_emp[r.employee_id] = days_by_emp.get(r.employee_id, 0) + 1
+            hours_by_emp[r.employee_id] = hours_by_emp.get(r.employee_id, 0.0) + ot_hours
+
+    result_records = []
+    for emp in employees:
+        dept = dept_by_id.get(emp.department_id) if emp.department_id else None
+        shift = current_shift_by_id.get(emp.shift_id)
+        result_records.append(
+            {
+                "employee": {"id": str(emp.id), "full_name": emp.full_name},
+                "department": dept.name if dept else None,
+                "shift": shift.name if shift else None,
+                "days": days_by_emp.get(emp.id, 0),
+                "hours": round(hours_by_emp.get(emp.id, 0.0), 2),
+            }
+        )
+    return {"period": _period_label(start_date, end_date), "records": result_records}
