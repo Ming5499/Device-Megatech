@@ -721,6 +721,23 @@ async def test_remote_checkin_rejects_when_no_office_assigned(client, db_session
 
 
 @pytest.mark.asyncio
+async def test_remote_checkin_rejects_when_office_has_no_coordinates(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=None, longitude=None)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+
+    resp = await client.post(
+        "/api/attendance/remote-checkin",
+        json={"latitude": 16.0678, "longitude": 108.2208, "accuracy": 10},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "OFFICE_NO_COORDINATES"
+
+
+@pytest.mark.asyncio
 async def test_remote_checkin_overnight_checkout_updates_previous_day_record(client, db_session):
     # Calls the service function directly (bypassing the HTTP layer) because remote_checkin
     # always uses real wall-clock time for check-in/check-out via the API — there is no way

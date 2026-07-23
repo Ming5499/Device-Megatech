@@ -391,6 +391,8 @@ async def remote_checkin(
         raise AppError(404, "OFFICE_NOT_ASSIGNED", "Nhân viên chưa được gán cơ sở")
 
     office = await db.get(Office, employee.office_id)
+    if office.latitude is None or office.longitude is None:
+        raise AppError(404, "OFFICE_NO_COORDINATES", "Cơ sở chưa được cấu hình tọa độ GPS")
     company = (await db.execute(select(Company).limit(1))).scalar_one()
     radius = resolve_gps_radius(office, company)
     distance = haversine_distance_meters(latitude, longitude, float(office.latitude), float(office.longitude))

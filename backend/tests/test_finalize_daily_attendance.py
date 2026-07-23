@@ -19,15 +19,15 @@ def sync_session_factory():
     connection.close()
 
 
-def _insert_shift(factory, working_days="{1,2,3,4,5}"):
+def _insert_shift(factory, working_days="{1,2,3,4,5}", is_overnight=False):
     db = factory()
     shift_id = uuid.uuid4()
     db.execute(
         text(
-            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days) "
-            "VALUES (:id, 'T', '08:30', '17:30', 10, :wd)"
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'T', '08:30', '17:30', 10, :wd, :overnight)"
         ),
-        {"id": shift_id, "wd": working_days},
+        {"id": shift_id, "wd": working_days, "overnight": is_overnight},
     )
     db.commit()
     db.close()
@@ -119,4 +119,84 @@ def test_skips_inactive_employees(sync_session_factory):
         text("SELECT COUNT(*) FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
     ).scalar()
     assert count == 0
+    db.close()
+
+
+def test_skips_overnight_shift_employee_on_the_shift_start_day(sync_session_factory):
+    # working_days is Mon-Fri only (not every day) so that "yesterday" relative to the
+    # run (2026-07-19, a Sunday) is NOT itself a working day — isolating this test to the
+    # thing it actually verifies (the run must not touch *today*, 2026-07-20/Monday) without
+    # an unrelated, legitimate backfill of the prior night's occurrence muddying the count.
+    shift_id = _insert_shift(sync_session_factory, working_days="{1,2,3,4,5}", is_overnight=True)
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize5@test.com")
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 20))  # Monday
+
+    db = sync_session_factory()
+    count = db.execute(
+        text("SELECT COUNT(*) FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).scalar()
+    assert count == 0
+    db.close()
+
+
+def test_finalizes_overnight_shift_employee_the_next_day(sync_session_factory):
+    # Same Mon-Fri rationale as the previous test — keeps the first run a genuine no-op
+    # (2026-07-19/Sunday is a day off) so the second run's record is the only one created.
+    shift_id = _insert_shift(sync_session_factory, working_days="{1,2,3,4,5}", is_overnight=True)
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize6@test.com")
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 20))  # Monday: creates nothing
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 21))  # Tuesday: finalizes Monday
+
+    db = sync_session_factory()
+    row = db.execute(
+        text("SELECT status, date FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).fetchone()
+    assert row.status == "absent"
+    assert row.date == date(2026, 7, 20)
+    db.close()
+
+
+def test_overnight_shift_working_days_checked_against_start_day_not_run_day(sync_session_factory):
+    # 2026-07-20 is a Monday, 2026-07-21 is a Tuesday.
+    shift_id = _insert_shift(sync_session_factory, working_days="{1}", is_overnight=True)
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize7@test.com")
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 21))  # Tuesday run
+
+    db = sync_session_factory()
+    row = db.execute(
+        text("SELECT status, date FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).fetchone()
+    assert row is not None
+    assert row.status == "absent"
+    assert row.date == date(2026, 7, 20)
+    db.close()
+
+
+def test_overnight_shift_leaves_existing_record_alone(sync_session_factory):
+    shift_id = _insert_shift(sync_session_factory, working_days="{1,2,3,4,5,6,7}", is_overnight=True)
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize8@test.com")
+    db = sync_session_factory()
+    record_id = uuid.uuid4()
+    db.execute(
+        text(
+            "INSERT INTO attendance_records (id, employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:id, :emp, :shift, :date, now(), 'incomplete', 'onsite')"
+        ),
+        {"id": record_id, "emp": emp_id, "shift": shift_id, "date": date(2026, 7, 20)},
+    )
+    db.commit()
+    db.close()
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 21))
+
+    db = sync_session_factory()
+    row = db.execute(text("SELECT status FROM attendance_records WHERE id = :id"), {"id": record_id}).fetchone()
+    assert row.status == "incomplete"
+    count = db.execute(
+        text("SELECT COUNT(*) FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).scalar()
+    assert count == 1
     db.close()
