@@ -110,8 +110,9 @@ function Reports() {
       </div>
 
       {tab === 'summary' && (
-        summaryLoading || !summary ? <div className="text-sm text-ink-400">Đang tải...</div> :
+        summaryLoading ? <div className="text-sm text-ink-400">Đang tải...</div> :
         summaryError ? <div className="text-sm text-danger">{summaryError}</div> :
+        !summary ? <div className="text-sm text-ink-400">Đang tải...</div> :
         <Table rowKey="_key" columns={SUMMARY_COLUMNS} rows={summary.records.map((r) => ({ ...r, _key: r.employee.id }))} />
       )}
     </div>

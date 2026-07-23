@@ -53,4 +53,11 @@ describe('Reports', () => {
       expect(exportMonthlyReport).toHaveBeenCalledWith(expect.objectContaining({ month: expect.any(Number), year: expect.any(Number) }));
     });
   });
+
+  it('shows the error message when the initial summary fetch fails', async () => {
+    getMonthlyReport.mockRejectedValue({ response: { data: { error: { message: 'Không tải được báo cáo' } } } });
+    render(<Reports />);
+    expect(await screen.findByText('Không tải được báo cáo')).toBeInTheDocument();
+    expect(screen.queryByText('Đang tải...')).not.toBeInTheDocument();
+  });
 });
