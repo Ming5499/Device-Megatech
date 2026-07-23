@@ -21,7 +21,7 @@ from app.api.webhook import router as webhook_router
 from app.core.config import settings
 from app.db.base import engine
 from app.schemas.common import error_response
-from app.services.upload_service import UPLOADS_ROOT
+from app.services import upload_service
 
 app = FastAPI(title="Fuwa AMS API")
 
@@ -46,8 +46,8 @@ app.include_router(attendance_router)
 app.include_router(reports_router)
 app.include_router(kiosk_router)
 
-os.makedirs(os.path.join(UPLOADS_ROOT, "photos"), exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=UPLOADS_ROOT), name="uploads")
+os.makedirs(os.path.join(upload_service.UPLOADS_ROOT, "photos"), exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=upload_service.UPLOADS_ROOT), name="uploads")
 
 
 @app.exception_handler(AppError)
