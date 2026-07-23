@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.api.errors import AppError
 from app.core.security import hash_password
 from app.services import kiosk_service
+from app.services.attendance_service import VN_TZ
 
 
 async def _login_as(client, db_session, email, role="DIRECTOR"):
@@ -457,7 +458,7 @@ async def test_kiosk_manual_attendance_check_out_preserves_original_type(db_sess
             "INSERT INTO attendance_records (id, employee_id, shift_id, date, check_in_time, status, type) "
             "VALUES (:id, :emp, :shift, :date, :cin, 'incomplete', 'onsite')"
         ),
-        {"id": record_id, "emp": emp_id, "shift": shift_id, "date": check_in_time.date(), "cin": check_in_time},
+        {"id": record_id, "emp": emp_id, "shift": shift_id, "date": check_in_time.astimezone(VN_TZ).date(), "cin": check_in_time},
     )
     await db_session.commit()
 
