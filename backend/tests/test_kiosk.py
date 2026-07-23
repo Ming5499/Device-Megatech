@@ -273,3 +273,47 @@ async def test_recent_events_route_returns_events_with_valid_cookie(client, db_s
 async def test_kiosk_employees_route_requires_kiosk_cookie(client, db_session):
     resp = await client.get("/api/kiosk/employees")
     assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_create_visitor_log_does_not_create_attendance_record(db_session):
+    device_id = await _insert_device(db_session)
+    kiosk_id, token = await _insert_kiosk_token(db_session, device_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+
+    result = await kiosk_service.create_visitor_log(
+        db_session, kiosk, "Nguyen Van Khach", "079204000085", "43A-12345", "Giao hang"
+    )
+    assert "id" in result
+    assert "logged_at" in result
+
+    count = (await db_session.execute(
+        text("SELECT COUNT(*) FROM attendance_records")
+    )).scalar()
+    assert count == 0
+
+    row = (await db_session.execute(
+        text("SELECT visitor_name, kiosk_token_id FROM visitor_logs WHERE id = :id"), {"id": result["id"]}
+    )).fetchone()
+    assert row.visitor_name == "Nguyen Van Khach"
+    assert str(row.kiosk_token_id) == kiosk_id
+
+
+@pytest.mark.asyncio
+async def test_visitor_log_route_requires_kiosk_cookie(client, db_session):
+    resp = await client.post("/api/kiosk/visitor-log", json={"visitor_name": "Test"})
+    assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_visitor_log_route_creates_log(client, db_session):
+    device_id = await _insert_device(db_session)
+    _, raw_token = await _insert_kiosk_token(db_session, device_id)
+    client.cookies.set("fuwa_kiosk_token", raw_token)
+
+    resp = await client.post(
+        "/api/kiosk/visitor-log",
+        json={"visitor_name": "Nguyen Van Khach", "id_number": "079204000085", "vehicle_plate": "43A-12345", "purpose": "Giao hang"},
+    )
+    assert resp.status_code == 200
+    assert "logged_at" in resp.json()["data"]

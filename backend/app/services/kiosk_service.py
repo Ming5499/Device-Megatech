@@ -12,6 +12,7 @@ from app.models.device import Device
 from app.models.device_event import DeviceEvent
 from app.models.employee import Employee
 from app.models.kiosk_token import KioskToken
+from app.models.visitor_log import VisitorLog
 
 
 async def create_kiosk_token(db: AsyncSession, device_id: str, office_id: str | None, created_by: str) -> dict:
@@ -93,3 +94,24 @@ async def list_kiosk_employees(db: AsyncSession, q: str | None) -> list[dict]:
         {"id": str(emp.id), "full_name": emp.full_name, "photo_url": emp.photo_url, "department": dept.name if dept else None}
         for emp, dept in rows
     ]
+
+
+async def create_visitor_log(
+    db: AsyncSession, kiosk: KioskToken, visitor_name: str, id_number: str | None,
+    vehicle_plate: str | None, purpose: str | None
+) -> dict:
+    log = VisitorLog(
+        id=uuid.uuid4(),
+        kiosk_token_id=kiosk.id,
+        device_id=kiosk.device_id,
+        office_id=kiosk.office_id,
+        visitor_name=visitor_name,
+        id_number=id_number,
+        vehicle_plate=vehicle_plate,
+        purpose=purpose,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(log)
+    await db.commit()
+    await db.refresh(log)
+    return {"id": str(log.id), "logged_at": log.created_at.isoformat()}
