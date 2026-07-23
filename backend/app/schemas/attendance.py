@@ -34,3 +34,9 @@ class AttendanceManualCreate(BaseModel):
         if value.tzinfo is None:
             raise ValueError("Datetime phải có timezone thông tin (tzinfo)")
         return value
+
+
+class RemoteCheckinRequest(BaseModel):
+    latitude: float
+    longitude: float
+    accuracy: float | None = None

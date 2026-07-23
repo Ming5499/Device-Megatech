@@ -1,3 +1,4 @@
+import math
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -345,3 +346,16 @@ async def create_manual_attendance(
     await db.commit()
     await db.refresh(record)
     return record
+
+
+def haversine_distance_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    earth_radius_m = 6371000
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lng2 - lng1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return earth_radius_m * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def resolve_gps_radius(office, company) -> int:
+    return office.gps_radius_meters if office.gps_radius_meters is not None else company.gps_radius_meters

@@ -1,10 +1,14 @@
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from app.core.security import hash_password
+from app.schemas.attendance import RemoteCheckinRequest
+from app.services import attendance_service
 
 
 async def _login_as(client, db_session, email, role="DIRECTOR"):
@@ -530,3 +534,30 @@ async def test_manual_naive_datetime_returns_422(client, db_session):
     )
 
     assert response.status_code == 422
+
+
+def test_haversine_distance_zero_for_same_point():
+    assert attendance_service.haversine_distance_meters(16.0678, 108.2208, 16.0678, 108.2208) == 0
+
+
+def test_haversine_distance_approximately_correct_for_known_separation():
+    # ~0.001 degree latitude difference is ~111.32 meters at any longitude.
+    distance = attendance_service.haversine_distance_meters(16.0678, 108.2208, 16.0688, 108.2208)
+    assert 105 < distance < 115
+
+
+def test_resolve_gps_radius_uses_office_radius_when_set():
+    office = SimpleNamespace(gps_radius_meters=150)
+    company = SimpleNamespace(gps_radius_meters=100)
+    assert attendance_service.resolve_gps_radius(office, company) == 150
+
+
+def test_resolve_gps_radius_falls_back_to_company_when_office_radius_is_null():
+    office = SimpleNamespace(gps_radius_meters=None)
+    company = SimpleNamespace(gps_radius_meters=100)
+    assert attendance_service.resolve_gps_radius(office, company) == 100
+
+
+def test_remote_checkin_request_requires_latitude_and_longitude():
+    with pytest.raises(ValidationError):
+        RemoteCheckinRequest(accuracy=10.0)
