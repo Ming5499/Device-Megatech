@@ -3,6 +3,7 @@ import string
 import uuid
 from datetime import datetime, timezone
 
+from fastapi import UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from app.models.employee import Employee
 from app.models.office import Office
 from app.models.shift import Shift
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.services import upload_service
 from app.services.auth_service import revoke_all_refresh_tokens
 
 
@@ -63,6 +65,7 @@ async def to_employee_out(db: AsyncSession, employee: Employee) -> dict:
         "office": await _ref_or_none(db, Office, employee.office_id),
         "shift": await _ref_or_none(db, Shift, employee.shift_id),
         "device_user_id": employee.device_user_id,
+        "photo_url": employee.photo_url,
         "allow_remote": employee.allow_remote,
         "is_active": employee.is_active,
     }
@@ -152,3 +155,12 @@ async def reset_password(db: AsyncSession, employee_id: str, caller_role: str) -
     await revoke_all_refresh_tokens(db, employee.id)
     await db.commit()
     return temp_password
+
+
+async def update_employee_photo(db: AsyncSession, employee_id: str, file: UploadFile) -> str:
+    employee = await get_employee_or_404(db, employee_id)
+    photo_url = await upload_service.validate_and_save_image(file, f"photos/{uuid.uuid4()}.jpg", "JPEG")
+    employee.photo_url = photo_url
+    employee.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    return photo_url

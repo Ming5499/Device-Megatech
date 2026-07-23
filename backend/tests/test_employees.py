@@ -1,6 +1,8 @@
 import uuid
+from io import BytesIO
 
 import pytest
+from PIL import Image
 from sqlalchemy import text
 
 from app.core.security import hash_password
@@ -388,3 +390,66 @@ async def test_reset_password_revokes_existing_refresh_tokens(client, db_session
     refresh_resp = await client.post("/api/auth/refresh")
     assert refresh_resp.status_code == 401
     assert refresh_resp.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+
+def _make_test_image_bytes():
+    img = Image.new("RGB", (600, 600), (10, 20, 30))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_upload_employee_photo_sets_photo_url(client, db_session, tmp_path, monkeypatch):
+    from app.services import upload_service
+    monkeypatch.setattr(upload_service, "UPLOADS_ROOT", str(tmp_path))
+
+    token = await _login_as(client, db_session, "director-photo1@company.com", role="DIRECTOR")
+    emp_id = await _insert_employee(db_session, "photo-emp1@company.com")
+    await db_session.commit()
+
+    resp = await client.post(
+        f"/api/employees/{emp_id}/photo",
+        files={"photo": ("test.jpg", _make_test_image_bytes(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["data"]["photo_url"].startswith("/uploads/photos/")
+
+    get_resp = await client.get(f"/api/employees/{emp_id}", headers={"Authorization": f"Bearer {token}"})
+    assert get_resp.json()["data"]["photo_url"] == resp.json()["data"]["photo_url"]
+
+
+@pytest.mark.asyncio
+async def test_upload_employee_photo_rejects_oversized_file(client, db_session, tmp_path, monkeypatch):
+    from app.services import upload_service
+    monkeypatch.setattr(upload_service, "UPLOADS_ROOT", str(tmp_path))
+
+    token = await _login_as(client, db_session, "director-photo2@company.com", role="DIRECTOR")
+    emp_id = await _insert_employee(db_session, "photo-emp2@company.com")
+    await db_session.commit()
+
+    resp = await client.post(
+        f"/api/employees/{emp_id}/photo",
+        files={"photo": ("big.jpg", b"x" * (2 * 1024 * 1024 + 1), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "INVALID_FILE"
+
+
+@pytest.mark.asyncio
+async def test_upload_employee_photo_requires_director_or_hr(client, db_session, tmp_path, monkeypatch):
+    from app.services import upload_service
+    monkeypatch.setattr(upload_service, "UPLOADS_ROOT", str(tmp_path))
+
+    token = await _login_as(client, db_session, "employee-photo1@company.com", role="EMPLOYEE")
+    emp_id = await _insert_employee(db_session, "photo-emp3@company.com")
+    await db_session.commit()
+
+    resp = await client.post(
+        f"/api/employees/{emp_id}/photo",
+        files={"photo": ("test.jpg", _make_test_image_bytes(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 403

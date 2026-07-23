@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_role
@@ -80,3 +80,14 @@ async def reset_password(
 ):
     temp_password = await employee_service.reset_password(db, employee_id, current["role"])
     return success_response({"temp_password": temp_password, "emailed": False})
+
+
+@router.post("/{employee_id}/photo")
+async def upload_employee_photo(
+    employee_id: str,
+    photo: UploadFile = File(...),
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    photo_url = await employee_service.update_employee_photo(db, employee_id, photo)
+    return success_response({"photo_url": photo_url})

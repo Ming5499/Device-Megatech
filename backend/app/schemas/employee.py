@@ -20,6 +20,7 @@ class EmployeeOut(BaseModel):
     office: RefOut | None
     shift: RefOut | None
     device_user_id: str | None
+    photo_url: str | None
     allow_remote: bool
     is_active: bool
 
