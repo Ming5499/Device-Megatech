@@ -1,6 +1,9 @@
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.api.attendance import router as attendance_router
@@ -18,6 +21,7 @@ from app.api.webhook import router as webhook_router
 from app.core.config import settings
 from app.db.base import engine
 from app.schemas.common import error_response
+from app.services.upload_service import UPLOADS_ROOT
 
 app = FastAPI(title="Fuwa AMS API")
 
@@ -41,6 +45,9 @@ app.include_router(dashboard_router)
 app.include_router(attendance_router)
 app.include_router(reports_router)
 app.include_router(kiosk_router)
+
+os.makedirs(os.path.join(UPLOADS_ROOT, "photos"), exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOADS_ROOT), name="uploads")
 
 
 @app.exception_handler(AppError)
