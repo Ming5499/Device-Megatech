@@ -4,9 +4,11 @@ import Select from '../components/forms/Select';
 import Input from '../components/forms/Input';
 import Button from '../components/forms/Button';
 import Table from '../components/data-display/Table';
+import Card from '../components/data-display/Card';
 import { useDepartments } from '../hooks/useDepartments';
 import { useEmployees } from '../hooks/useEmployees';
 import { useMonthlyReport } from '../hooks/useMonthlyReport';
+import { useOvertimeReport } from '../hooks/useOvertimeReport';
 import { exportMonthlyReport } from '../api/reports';
 
 const SUMMARY_COLUMNS = [
@@ -18,6 +20,14 @@ const SUMMARY_COLUMNS = [
   { key: 'absent', label: 'Vắng' },
   { key: 'incomplete', label: 'Chưa hoàn tất' },
   { key: 'total_working_days', label: 'Tổng công' },
+];
+
+const OVERTIME_COLUMNS = [
+  { key: 'full_name', label: 'Họ tên', render: (r) => <span className="font-semibold">{r.employee.full_name}</span> },
+  { key: 'department', label: 'Phòng ban', render: (r) => r.department || '—' },
+  { key: 'shift', label: 'Ca', render: (r) => r.shift || '—' },
+  { key: 'days', label: 'Số ngày OT' },
+  { key: 'hours', label: 'Tổng giờ OT', render: (r) => `${r.hours}h` },
 ];
 
 function Reports() {
@@ -45,6 +55,21 @@ function Reports() {
   }, [customRange, startDate, endDate, month, year, deptFilter, empFilter]);
 
   const { data: summary, loading: summaryLoading, error: summaryError } = useMonthlyReport(filters);
+  const { data: overtime, loading: overtimeLoading, error: overtimeError } = useOvertimeReport(filters);
+
+  const byDepartment = useMemo(() => {
+    if (!summary) return [];
+    const groups = {};
+    for (const r of summary.records) {
+      const name = r.department || 'Chưa gán';
+      if (!groups[name]) groups[name] = { department: name, count: 0, on_time: 0, late: 0, absent: 0 };
+      groups[name].count += 1;
+      groups[name].on_time += r.on_time;
+      groups[name].late += r.late;
+      groups[name].absent += r.absent;
+    }
+    return Object.values(groups);
+  }, [summary]);
 
   function shiftMonth(delta) {
     let m = month + delta;
@@ -114,6 +139,27 @@ function Reports() {
         summaryError ? <div className="text-sm text-danger">{summaryError}</div> :
         !summary ? <div className="text-sm text-ink-400">Đang tải...</div> :
         <Table rowKey="_key" columns={SUMMARY_COLUMNS} rows={summary.records.map((r) => ({ ...r, _key: r.employee.id }))} />
+      )}
+
+      {tab === 'department' && (
+        <div className="grid grid-cols-3 gap-4">
+          {byDepartment.map((d) => (
+            <Card key={d.department}>
+              <div className="font-bold text-[15px]">{d.department}</div>
+              <div className="text-xs text-ink-400 mb-3">{d.count} nhân viên</div>
+              <div className="flex justify-between text-[13px] mb-1.5"><span className="text-success">Đúng giờ</span><strong>{d.on_time}</strong></div>
+              <div className="flex justify-between text-[13px] mb-1.5"><span className="text-warning">Muộn</span><strong>{d.late}</strong></div>
+              <div className="flex justify-between text-[13px]"><span className="text-danger">Vắng</span><strong>{d.absent}</strong></div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {tab === 'overtime' && (
+        overtimeLoading ? <div className="text-sm text-ink-400">Đang tải...</div> :
+        overtimeError ? <div className="text-sm text-danger">{overtimeError}</div> :
+        !overtime ? <div className="text-sm text-ink-400">Đang tải...</div> :
+        <Table rowKey="_key" columns={OVERTIME_COLUMNS} rows={overtime.records.map((r) => ({ ...r, _key: r.employee.id }))} />
       )}
     </div>
   );

@@ -60,4 +60,29 @@ describe('Reports', () => {
     expect(await screen.findByText('Không tải được báo cáo')).toBeInTheDocument();
     expect(screen.queryByText('Đang tải...')).not.toBeInTheDocument();
   });
+
+  it('renders the department tab grouped from summary data', async () => {
+    render(<Reports />);
+    // As with the 'renders the summary table' test above, 'Nguyen Van A' collides
+    // with the employee filter dropdown's <option>, so wait via findAllByText.
+    // After switching to the department tab, 'IT' likewise collides with the
+    // department filter dropdown's <option> and the department Card heading.
+    await screen.findAllByText('Nguyen Van A');
+    fireEvent.click(screen.getByRole('button', { name: 'Theo phòng ban' }));
+    expect((await screen.findAllByText('IT')).length).toBe(2);
+    expect(screen.getByText('1 nhân viên')).toBeInTheDocument();
+  });
+
+  it('renders the overtime tab', async () => {
+    getOvertimeReport.mockResolvedValue({
+      period: '01/07/2026 - 31/07/2026',
+      records: [
+        { employee: { id: 'e1', full_name: 'Nguyen Van A' }, department: 'IT', shift: 'Ca sáng', days: 3, hours: 6.5 },
+      ],
+    });
+    render(<Reports />);
+    await screen.findAllByText('Nguyen Van A');
+    fireEvent.click(screen.getByRole('button', { name: 'Overtime' }));
+    expect(await screen.findByText('6.5h')).toBeInTheDocument();
+  });
 });
