@@ -6,6 +6,7 @@ import Employees from './pages/Employees';
 import Calendar from './pages/Calendar';
 import AttendanceDaily from './pages/AttendanceDaily';
 import Devices from './pages/Devices';
+import Reports from './pages/Reports';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppShell from './components/layout/AppShell';
 import RemoteCheckin from './pages/RemoteCheckin';
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
           { path: '/calendar', element: <Calendar /> },
           { path: '/attendance', element: <AttendanceDaily /> },
           { path: '/devices', element: <Devices /> },
+          { path: '/reports', element: <Reports /> },
         ],
       },
     ],
