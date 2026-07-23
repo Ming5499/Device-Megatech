@@ -16,6 +16,7 @@ from app.api.errors import AppError
 from app.api.kiosk import router as kiosk_router
 from app.api.offices import router as offices_router
 from app.api.reports import router as reports_router
+from app.api.settings import router as settings_router
 from app.api.shifts import router as shifts_router
 from app.api.webhook import router as webhook_router
 from app.core.config import settings
@@ -45,6 +46,7 @@ app.include_router(dashboard_router)
 app.include_router(attendance_router)
 app.include_router(reports_router)
 app.include_router(kiosk_router)
+app.include_router(settings_router)
 
 os.makedirs(os.path.join(upload_service.UPLOADS_ROOT, "photos"), exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=upload_service.UPLOADS_ROOT), name="uploads")
