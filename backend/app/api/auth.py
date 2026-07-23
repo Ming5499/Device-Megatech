@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Cookie, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_role
 from app.core.config import settings
 from app.db.deps import get_db
 from app.schemas.auth import LoginRequest
 from app.schemas.common import success_response
+from app.schemas.kiosk import KioskTokenCreate
 from app.services import auth_service
+from app.services import kiosk_service
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -69,3 +72,13 @@ async def change_my_password(
 ):
     await auth_service.change_password(db, current["id"], payload.current_password, payload.new_password)
     return success_response({"message": "Đổi mật khẩu thành công"})
+
+
+@router.post("/kiosk-token")
+async def create_kiosk_token_route(
+    payload: KioskTokenCreate,
+    current: dict = Depends(require_role("DIRECTOR")),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await kiosk_service.create_kiosk_token(db, payload.device_id, payload.office_id, current["id"])
+    return success_response(result)

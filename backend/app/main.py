@@ -10,6 +10,7 @@ from app.api.departments import router as departments_router
 from app.api.devices import router as devices_router
 from app.api.employees import router as employees_router
 from app.api.errors import AppError
+from app.api.kiosk import router as kiosk_router
 from app.api.offices import router as offices_router
 from app.api.reports import router as reports_router
 from app.api.shifts import router as shifts_router
@@ -39,6 +40,7 @@ app.include_router(webhook_router)
 app.include_router(dashboard_router)
 app.include_router(attendance_router)
 app.include_router(reports_router)
+app.include_router(kiosk_router)
 
 
 @app.exception_handler(AppError)
