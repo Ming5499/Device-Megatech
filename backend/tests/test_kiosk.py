@@ -177,15 +177,15 @@ async def _insert_shift(db_session, working_days="{1,2,3,4,5,6,7}"):
     return shift_id
 
 
-async def _insert_employee_with_dept(db_session, shift_id, department_id=None, full_name="Kiosk Emp", photo_url=None):
+async def _insert_employee_with_dept(db_session, shift_id, department_id=None, office_id=None, full_name="Kiosk Emp", photo_url=None):
     emp_id = str(uuid.uuid4())
     await db_session.execute(
         text(
-            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, department_id, photo_url, allow_remote, is_active) "
-            "VALUES (:id, :name, :email, 'x', 'EMPLOYEE', :shift_id, :dept_id, :photo, false, true)"
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, department_id, office_id, photo_url, allow_remote, is_active) "
+            "VALUES (:id, :name, :email, 'x', 'EMPLOYEE', :shift_id, :dept_id, :office_id, :photo, false, true)"
         ),
         {"id": emp_id, "name": full_name, "email": f"{uuid.uuid4().hex[:8]}@company.com",
-         "shift_id": shift_id, "dept_id": department_id, "photo": photo_url},
+         "shift_id": shift_id, "dept_id": department_id, "office_id": office_id, "photo": photo_url},
     )
     await db_session.commit()
     return emp_id
@@ -238,14 +238,18 @@ async def test_recent_events_filters_by_kiosk_device(db_session):
 
 @pytest.mark.asyncio
 async def test_list_kiosk_employees_filters_by_search_query(db_session):
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    await _insert_employee_with_dept(db_session, shift_id, full_name="Nguyen Van A")
-    await _insert_employee_with_dept(db_session, shift_id, full_name="Tran Thi B")
+    await _insert_employee_with_dept(db_session, shift_id, office_id=office_id, full_name="Nguyen Van A")
+    await _insert_employee_with_dept(db_session, shift_id, office_id=office_id, full_name="Tran Thi B")
 
-    empty_query = await kiosk_service.list_kiosk_employees(db_session, None)
+    empty_query = await kiosk_service.list_kiosk_employees(db_session, kiosk, None)
     assert empty_query == []
 
-    filtered = await kiosk_service.list_kiosk_employees(db_session, "Nguyen")
+    filtered = await kiosk_service.list_kiosk_employees(db_session, kiosk, "Nguyen")
     assert len(filtered) == 1
     assert filtered[0]["full_name"] == "Nguyen Van A"
     assert {"id", "full_name", "photo_url", "department"} <= filtered[0].keys()
@@ -253,21 +257,57 @@ async def test_list_kiosk_employees_filters_by_search_query(db_session):
 
 @pytest.mark.asyncio
 async def test_list_kiosk_employees_rejects_too_short_query(db_session):
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    await _insert_employee_with_dept(db_session, shift_id, full_name="Nguyen Van A")
+    await _insert_employee_with_dept(db_session, shift_id, office_id=office_id, full_name="Nguyen Van A")
 
-    result = await kiosk_service.list_kiosk_employees(db_session, "N")
+    result = await kiosk_service.list_kiosk_employees(db_session, kiosk, "N")
     assert result == []
 
 
 @pytest.mark.asyncio
 async def test_list_kiosk_employees_caps_results_at_20(db_session):
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
     for i in range(25):
-        await _insert_employee_with_dept(db_session, shift_id, full_name=f"Search Match {i:02d}")
+        await _insert_employee_with_dept(db_session, shift_id, office_id=office_id, full_name=f"Search Match {i:02d}")
 
-    result = await kiosk_service.list_kiosk_employees(db_session, "Search Match")
+    result = await kiosk_service.list_kiosk_employees(db_session, kiosk, "Search Match")
     assert len(result) == 20
+
+
+@pytest.mark.asyncio
+async def test_list_kiosk_employees_excludes_employees_from_other_offices(db_session):
+    office_a = await _insert_office(db_session, name="Office A")
+    office_b = await _insert_office(db_session, name="Office B")
+    device_id = await _insert_device(db_session, office_id=office_a)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_a)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    await _insert_employee_with_dept(db_session, shift_id, office_id=office_a, full_name="Same Office Emp")
+    await _insert_employee_with_dept(db_session, shift_id, office_id=office_b, full_name="Other Office Emp")
+
+    result = await kiosk_service.list_kiosk_employees(db_session, kiosk, "Emp")
+    assert len(result) == 1
+    assert result[0]["full_name"] == "Same Office Emp"
+
+
+@pytest.mark.asyncio
+async def test_list_kiosk_employees_returns_empty_when_kiosk_has_no_office(db_session):
+    device_id = await _insert_device(db_session)  # no office_id
+    _, token = await _insert_kiosk_token(db_session, device_id)  # office_id stays None
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    await _insert_employee_with_dept(db_session, shift_id, full_name="Nguyen Van A")
+
+    result = await kiosk_service.list_kiosk_employees(db_session, kiosk, "Nguyen")
+    assert result == []
 
 
 @pytest.mark.asyncio
@@ -343,11 +383,12 @@ async def test_visitor_log_route_creates_log(client, db_session):
 
 @pytest.mark.asyncio
 async def test_kiosk_manual_attendance_check_in_creates_record(db_session):
-    device_id = await _insert_device(db_session)
-    _, token = await _insert_kiosk_token(db_session, device_id)
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
     kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    emp_id = await _insert_employee_with_dept(db_session, shift_id, full_name="Forgot Badge Emp")
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id, full_name="Forgot Badge Emp")
 
     result = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
     assert result["type"] == "manual"
@@ -361,11 +402,12 @@ async def test_kiosk_manual_attendance_check_in_creates_record(db_session):
 
 @pytest.mark.asyncio
 async def test_kiosk_manual_attendance_check_in_twice_returns_already_checked_in(db_session):
-    device_id = await _insert_device(db_session)
-    _, token = await _insert_kiosk_token(db_session, device_id)
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
     kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
 
     await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
     with pytest.raises(AppError) as exc:
@@ -375,11 +417,12 @@ async def test_kiosk_manual_attendance_check_in_twice_returns_already_checked_in
 
 @pytest.mark.asyncio
 async def test_kiosk_manual_attendance_check_out_without_check_in_returns_not_checked_in(db_session):
-    device_id = await _insert_device(db_session)
-    _, token = await _insert_kiosk_token(db_session, device_id)
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
     kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
 
     with pytest.raises(AppError) as exc:
         await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
@@ -388,11 +431,12 @@ async def test_kiosk_manual_attendance_check_out_without_check_in_returns_not_ch
 
 @pytest.mark.asyncio
 async def test_kiosk_manual_attendance_check_out_twice_returns_already_checked_out(db_session):
-    device_id = await _insert_device(db_session)
-    _, token = await _insert_kiosk_token(db_session, device_id)
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
     kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
 
     await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
     await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
@@ -422,16 +466,46 @@ async def test_kiosk_manual_attendance_overnight_checkout_updates_previous_day_r
     # in attendance_service (reused function, not re-tested here) plus a manual
     # code-reading confirmation during review that Task 5 wires the same
     # overnight-lookback branch remote_checkin already uses.
-    device_id = await _insert_device(db_session)
-    _, token = await _insert_kiosk_token(db_session, device_id)
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
     kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
 
     checkin = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
     checkout = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
     assert checkin["id"] == checkout["id"]
     assert checkout["status"] in ("on_time", "late")
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_rejects_employee_from_other_office(db_session):
+    office_a = await _insert_office(db_session, name="Office A")
+    office_b = await _insert_office(db_session, name="Office B")
+    device_id = await _insert_device(db_session, office_id=office_a)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_a)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_b, full_name="Other Office Emp")
+
+    with pytest.raises(AppError) as exc:
+        await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    assert exc.value.code == "NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_rejects_when_kiosk_has_no_office(db_session):
+    device_id = await _insert_device(db_session)  # no office_id
+    _, token = await _insert_kiosk_token(db_session, device_id)  # kiosk.office_id stays None
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    office_id = await _insert_office(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
+
+    with pytest.raises(AppError) as exc:
+        await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    assert exc.value.code == "NOT_FOUND"
 
 
 @pytest.mark.asyncio
@@ -452,10 +526,11 @@ async def test_manual_attendance_route_rejects_invalid_action(client, db_session
 
 @pytest.mark.asyncio
 async def test_manual_attendance_route_checks_in_employee(client, db_session):
-    device_id = await _insert_device(db_session)
-    _, raw_token = await _insert_kiosk_token(db_session, device_id)
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, raw_token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
     shift_id = await _insert_shift(db_session)
-    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
     client.cookies.set("fuwa_kiosk_token", raw_token)
 
     resp = await client.post("/api/kiosk/manual-attendance", json={"employee_id": emp_id, "action": "check_in"})
@@ -465,11 +540,12 @@ async def test_manual_attendance_route_checks_in_employee(client, db_session):
 
 @pytest.mark.asyncio
 async def test_kiosk_manual_attendance_check_out_preserves_original_type(db_session):
-    device_id = await _insert_device(db_session)
-    _, token = await _insert_kiosk_token(db_session, device_id)
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
     kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
     shift_id = await _insert_shift(db_session)
-    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
 
     # Simulate a real device check-in (type='onsite') that never got checked out.
     record_id = str(uuid.uuid4())

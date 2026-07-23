@@ -46,7 +46,7 @@ async def kiosk_employees(
     kiosk: KioskToken = Depends(get_kiosk_context),
     db: AsyncSession = Depends(get_db),
 ):
-    employees = await kiosk_service.list_kiosk_employees(db, q)
+    employees = await kiosk_service.list_kiosk_employees(db, kiosk, q)
     return success_response(employees)
 
 

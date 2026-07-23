@@ -86,13 +86,21 @@ async def get_recent_events(db: AsyncSession, kiosk: KioskToken, limit: int = 20
     ]
 
 
-async def list_kiosk_employees(db: AsyncSession, q: str | None) -> list[dict]:
+async def list_kiosk_employees(db: AsyncSession, kiosk: KioskToken, q: str | None) -> list[dict]:
     if q is None or len(q.strip()) < 2:
+        return []
+    if kiosk.office_id is None:
+        # A kiosk with no office assigned can't be scoped to anyone -- fail
+        # closed rather than silently exposing the full company roster.
         return []
     stmt = (
         select(Employee, Department)
         .outerjoin(Department, Department.id == Employee.department_id)
-        .where(Employee.is_active == True, Employee.full_name.ilike(f"%{q}%"))  # noqa: E712
+        .where(
+            Employee.is_active == True,  # noqa: E712
+            Employee.office_id == kiosk.office_id,
+            Employee.full_name.ilike(f"%{q}%"),
+        )
         .limit(20)
     )
     rows = (await db.execute(stmt)).all()
@@ -125,7 +133,15 @@ async def create_visitor_log(
 
 async def kiosk_manual_attendance(db: AsyncSession, kiosk: KioskToken, employee_id: str, action: str) -> dict:
     employee = await db.get(Employee, employee_id)
-    if employee is None or not employee.is_active:
+    if (
+        employee is None
+        or not employee.is_active
+        or kiosk.office_id is None
+        or employee.office_id != kiosk.office_id
+    ):
+        # Same NOT_FOUND for "doesn't exist" and "belongs to another office" --
+        # a kiosk must never be able to distinguish (or act on) an employee
+        # outside its own office_id scope.
         raise AppError(404, "NOT_FOUND", "Không tìm thấy nhân viên hoặc đã bị vô hiệu hóa")
     if employee.shift_id is None:
         raise AppError(404, "NOT_FOUND", "Nhân viên chưa được gán ca làm")
