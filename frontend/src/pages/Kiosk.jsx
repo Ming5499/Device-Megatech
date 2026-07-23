@@ -57,11 +57,16 @@ function Kiosk() {
     setVisitorError('');
     try {
       await postVisitorLog(visitorForm);
-      setVisitorOpen(false);
-      setVisitorForm({ visitor_name: '', id_number: '', vehicle_plate: '', purpose: '' });
+      closeVisitor();
     } catch (err) {
       setVisitorError(err.response?.data?.error?.message || 'Không đăng ký được khách');
     }
+  }
+
+  function closeVisitor() {
+    setVisitorOpen(false);
+    setVisitorForm({ visitor_name: '', id_number: '', vehicle_plate: '', purpose: '' });
+    setVisitorError('');
   }
 
   function searchEmployees(q) {
@@ -124,9 +129,9 @@ function Kiosk() {
         ))}
       </div>
 
-      <Modal open={visitorOpen} title="Đăng ký khách vãng lai" onClose={() => setVisitorOpen(false)} footer={
+      <Modal open={visitorOpen} title="Đăng ký khách vãng lai" onClose={closeVisitor} footer={
         <>
-          <Button variant="secondary" onClick={() => setVisitorOpen(false)}>Huỷ</Button>
+          <Button variant="secondary" onClick={closeVisitor}>Huỷ</Button>
           <Button variant="primary" onClick={submitVisitor}>Xác nhận</Button>
         </>
       }>
