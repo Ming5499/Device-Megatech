@@ -118,6 +118,7 @@ function Settings() {
                 label={label}
                 active={form.default_work_days.includes(i + 1)}
                 onClick={canEdit ? () => toggleDay(i + 1) : undefined}
+                disabled={!canEdit}
               />
             ))}
           </div>

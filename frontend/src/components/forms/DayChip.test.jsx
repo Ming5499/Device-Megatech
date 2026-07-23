@@ -11,4 +11,10 @@ describe('DayChip', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(chip.className).toContain('bg-primary-tint-strong');
   });
+
+  it('renders as disabled when the disabled prop is set', () => {
+    const onClick = vi.fn();
+    render(<DayChip label="T3" active={false} onClick={onClick} disabled />);
+    expect(screen.getByRole('button', { name: 'T3' })).toBeDisabled();
+  });
 });

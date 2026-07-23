@@ -65,5 +65,9 @@ describe('Settings', () => {
     expect(screen.getByLabelText('Tên công ty')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Lưu thay đổi' })).not.toBeInTheDocument();
     expect(screen.queryByText('Đổi logo')).not.toBeInTheDocument();
+
+    for (const dayLabel of ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) {
+      expect(screen.getByRole('button', { name: dayLabel })).toBeDisabled();
+    }
   });
 });
