@@ -1,3 +1,4 @@
+import itertools
 from io import BytesIO
 
 from fastapi import UploadFile
@@ -20,10 +21,19 @@ EXPECTED_HEADERS = [
     "Mã nhân viên (Device ID)", "Cho phép remote",
 ]
 MAX_ROWS = 500
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB
 
 
 def _cell(value) -> str:
-    return str(value).strip() if value is not None else ""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        # openpyxl reads numeric-formatted cells (e.g. a Device ID typed as a
+        # number in Excel) as float -- without this, "1001" would round-trip
+        # as the string "1001.0" and silently stop matching ZKTeco's
+        # device_user_id.
+        value = int(value)
+    return str(value).strip()
 
 
 def _format_validation_error(exc: ValidationError) -> str:
@@ -33,11 +43,18 @@ def _format_validation_error(exc: ValidationError) -> str:
 
 
 async def import_employees_from_excel(db: AsyncSession, file: UploadFile, caller_role: str) -> dict:
+    content = await file.read()
+    if len(content) > MAX_FILE_SIZE:
+        raise AppError(400, "FILE_TOO_LARGE", "File quá lớn, tối đa 5MB")
+
     try:
-        content = await file.read()
         wb = load_workbook(BytesIO(content), read_only=True, data_only=True)
         ws = wb.active
-        rows = list(ws.iter_rows(values_only=True))
+        # Cap how many rows are ever materialized, regardless of how large the
+        # underlying sheet actually is -- MAX_ROWS+2 (header + MAX_ROWS+1 data
+        # rows) is enough to still detect "too many rows" below without
+        # reading the rest of an oversized file into memory.
+        rows = list(itertools.islice(ws.iter_rows(values_only=True), MAX_ROWS + 2))
     except Exception:
         raise AppError(400, "INVALID_FILE", "File không hợp lệ, chỉ nhận .xlsx")
 

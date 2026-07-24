@@ -217,3 +217,50 @@ async def test_import_reports_row_error_for_unrecognized_integrity_error_but_cre
     assert data["created"][0]["email"] == "import-f@company.com"
     assert len(data["errors"]) == 1
     assert data["errors"][0]["row"] == 2
+
+
+@pytest.mark.asyncio
+async def test_import_rejects_file_larger_than_5mb(client, db_session):
+    # Whole-branch review finding (2026-07-24): the file was fully read and
+    # parsed into memory before the 500-row cap ever ran, so an oversized
+    # upload could exhaust memory regardless of what it actually contained.
+    token = await _login_as(client, db_session, "hr-import9@company.com", role="HR")
+
+    oversized_content = b"x" * (5 * 1024 * 1024 + 1)
+    response = await client.post(
+        "/api/employees/import",
+        files={
+            "file": (
+                "huge.xlsx",
+                oversized_content,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "FILE_TOO_LARGE"
+
+
+def test_cell_coerces_whole_number_float_to_int_string():
+    # Whole-branch review finding (2026-07-24): openpyxl can hand back a
+    # numeric-formatted cell (e.g. a Device ID typed as a plain number) as a
+    # Python float. Without coercion, str(1001.0) == "1001.0" would silently
+    # stop matching ZKTeco's device_user_id (which pushes "1001").
+    from app.services.employee_import_service import _cell
+
+    assert _cell(1001.0) == "1001"
+
+
+def test_cell_preserves_non_integer_float():
+    from app.services.employee_import_service import _cell
+
+    assert _cell(1001.5) == "1001.5"
+
+
+def test_cell_handles_none_and_strips_whitespace():
+    from app.services.employee_import_service import _cell
+
+    assert _cell(None) == ""
+    assert _cell("  Nguyen Van A  ") == "Nguyen Van A"
