@@ -68,10 +68,13 @@ function Settings() {
     setLogoError('');
     try {
       const result = await uploadCompanyLogo(file);
-      setOriginal((o) => ({ ...o, logo_url: result.logo_url }));
-      setForm((f) => ({ ...f, logo_url: result.logo_url }));
+      const bustedUrl = result.logo_url + '?t=' + Date.now();
+      setOriginal((o) => ({ ...o, logo_url: bustedUrl }));
+      setForm((f) => ({ ...f, logo_url: bustedUrl }));
     } catch (err) {
       setLogoError(err.response?.data?.error?.message || 'Không tải lên được logo');
+    } finally {
+      e.target.value = '';
     }
   }
 

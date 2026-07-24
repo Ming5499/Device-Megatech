@@ -134,6 +134,8 @@ function Employees() {
       refetch();
     } catch (err) {
       setPhotoError(err.response?.data?.error?.message || 'Không tải lên được ảnh');
+    } finally {
+      e.target.value = '';
     }
   }
 

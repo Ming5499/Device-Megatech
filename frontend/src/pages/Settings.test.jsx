@@ -57,6 +57,37 @@ describe('Settings', () => {
     });
   });
 
+  it('cache-busts the displayed logo src on re-upload and resets the file input', async () => {
+    // The backend always returns the same literal URL ('/uploads/logo.png') for every
+    // upload, before and after. Seed the initial logo with that same URL so this test
+    // fails if the fix regresses to storing the raw API response verbatim.
+    getSettings.mockResolvedValue({ ...SAMPLE_SETTINGS, logo_url: '/uploads/logo.png' });
+    uploadCompanyLogo.mockResolvedValue({ logo_url: '/uploads/logo.png' });
+    render(<Settings />);
+    await screen.findByDisplayValue('Fuwa Co');
+
+    const imgBefore = screen.getByAltText('Logo');
+    const srcBefore = imgBefore.src;
+
+    const file = new File(['fake'], 'logo.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]');
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(uploadCompanyLogo).toHaveBeenCalledWith(file);
+    });
+
+    await waitFor(() => {
+      const imgAfter = screen.getByAltText('Logo');
+      expect(imgAfter.src).not.toBe(srcBefore);
+    });
+    expect(screen.getByAltText('Logo').src).toMatch(/\/uploads\/logo\.png\?t=\d+$/);
+
+    // File input value must be cleared so re-selecting the identical file fires
+    // another change event instead of silently doing nothing.
+    expect(input.value).toBe('');
+  });
+
   it('renders fields as disabled and hides save/upload controls for HR', async () => {
     useAuthStore.setState({ user: { id: '2', full_name: 'HR B', role: 'HR' }, accessToken: 'tok' });
     render(<Settings />);
