@@ -140,3 +140,150 @@ async def test_dashboard_summary_is_cached_for_30_seconds(client, db_session):
     await get_redis().delete(dashboard_service.CACHE_KEY)
     fresh = await dashboard_service.get_dashboard_summary(db_session)
     assert fresh["stats"]["total_employees"] == baseline_count + 1
+
+
+@pytest.mark.asyncio
+async def test_late_no_checkin_counts_employee_35_minutes_past_shift_start(db_session):
+    from app.services import dashboard_service
+
+    now = datetime(2026, 7, 24, 9, 0, tzinfo=dashboard_service.VN_TZ)
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Test 35', '08:25', '23:59', 10, '{1,2,3,4,5,6,7}', false)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Tre 35 Phut', 'late35@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["late_no_checkin"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_late_no_checkin_excludes_employee_only_10_minutes_past_shift_start(db_session):
+    from app.services import dashboard_service
+
+    now = datetime(2026, 7, 24, 9, 0, tzinfo=dashboard_service.VN_TZ)
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Test 10', '08:50', '23:59', 10, '{1,2,3,4,5,6,7}', false)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Tre 10 Phut', 'late10@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["late_no_checkin"] == 0
+
+
+@pytest.mark.asyncio
+async def test_late_no_checkin_excludes_employee_who_already_checked_in(db_session):
+    from app.services import dashboard_service
+
+    now = datetime(2026, 7, 24, 9, 0, tzinfo=dashboard_service.VN_TZ)
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Test Checked In', '08:25', '23:59', 10, '{1,2,3,4,5,6,7}', false)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Da Cham Cong', 'checkedin@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite')"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": now.date(), "checkin": now},
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["late_no_checkin"] == 0
+
+
+@pytest.mark.asyncio
+async def test_late_no_checkin_counts_overnight_shift_started_yesterday(db_session):
+    from app.services import dashboard_service
+
+    now = datetime(2026, 7, 24, 1, 0, tzinfo=dashboard_service.VN_TZ)  # 01:00, ca qua đêm bắt đầu hôm qua 22:00
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Qua Dem', '22:00', '06:00', 10, '{1,2,3,4,5,6,7}', true)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Ca Dem Chua Cham Cong', 'overnight-late@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["late_no_checkin"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_late_no_checkin_excludes_shift_not_in_working_days(db_session):
+    from app.services import dashboard_service
+
+    now = datetime(2026, 7, 24, 9, 0, tzinfo=dashboard_service.VN_TZ)
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Khong Ap Dung', '08:25', '23:59', 10, '{}', false)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Khong Ap Dung Hom Nay', 'notapplicable@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["late_no_checkin"] == 0

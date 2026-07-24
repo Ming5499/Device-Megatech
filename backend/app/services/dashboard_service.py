@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -32,9 +32,12 @@ async def get_dashboard_summary(db: AsyncSession) -> dict:
     return summary
 
 
-async def _compute_dashboard_summary(db: AsyncSession) -> dict:
-    today = datetime.now(VN_TZ).date()
+async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = None) -> dict:
+    now = now or datetime.now(VN_TZ)
+    today = now.date()
+    yesterday = today - timedelta(days=1)
     isoweekday = today.isoweekday()
+    isoweekday_yesterday = yesterday.isoweekday()
 
     total_employees = (
         await db.execute(select(func.count()).select_from(Employee).where(Employee.is_active == True))  # noqa: E712
@@ -66,6 +69,39 @@ async def _compute_dashboard_summary(db: AsyncSession) -> dict:
         and isoweekday in shift_by_id[e.shift_id].working_days
         and (e.id not in record_emp_ids or e.id in absent_record_emp_ids)
     )
+
+    checked_in_today_emp_ids = {r.employee_id for r in records if r.check_in_time is not None}
+
+    overnight_shift_ids = {s.id for s in shifts if s.is_overnight}
+    yesterday_records = []
+    if overnight_shift_ids:
+        yesterday_records = (
+            await db.execute(
+                select(AttendanceRecord).where(
+                    AttendanceRecord.date == yesterday,
+                    AttendanceRecord.shift_id.in_(overnight_shift_ids),
+                )
+            )
+        ).scalars().all()
+    checked_in_yesterday_emp_ids = {r.employee_id for r in yesterday_records if r.check_in_time is not None}
+
+    late_no_checkin_ids = set()
+    for e in employees_with_shift:
+        shift = shift_by_id.get(e.shift_id)
+        if shift is None:
+            continue
+
+        if isoweekday in shift.working_days:
+            start_dt = datetime.combine(today, shift.start_time, tzinfo=VN_TZ)
+            if now >= start_dt + timedelta(minutes=30) and e.id not in checked_in_today_emp_ids:
+                late_no_checkin_ids.add(e.id)
+
+        if shift.is_overnight and isoweekday_yesterday in shift.working_days:
+            start_dt = datetime.combine(yesterday, shift.start_time, tzinfo=VN_TZ)
+            if now >= start_dt + timedelta(minutes=30) and e.id not in checked_in_yesterday_emp_ids:
+                late_no_checkin_ids.add(e.id)
+
+    late_no_checkin = len(late_no_checkin_ids)
 
     dept_ids = {e.department_id for e in employees_with_shift if e.department_id is not None}
     departments = (await db.execute(select(Department).where(Department.id.in_(dept_ids)))).scalars().all() if dept_ids else []
@@ -125,6 +161,7 @@ async def _compute_dashboard_summary(db: AsyncSession) -> dict:
             "late": late,
             "remote": remote,
             "absent": absent,
+            "late_no_checkin": late_no_checkin,
         },
         "recent_checkins": recent_checkins,
         "shifts_today": shifts_today,
