@@ -5,12 +5,14 @@ import AttendanceDaily from './AttendanceDaily';
 vi.mock('../api/attendance', () => ({
   getDailyAttendance: vi.fn(),
   postManualAttendance: vi.fn(),
+  getAttendanceDetail: vi.fn(),
+  patchAttendanceRecord: vi.fn(),
 }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/shifts', () => ({ getShifts: vi.fn() }));
 vi.mock('../api/employees', () => ({ getEmployees: vi.fn() }));
 
-import { getDailyAttendance, postManualAttendance } from '../api/attendance';
+import { getDailyAttendance, postManualAttendance, getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getEmployees } from '../api/employees';
@@ -24,8 +26,9 @@ describe('AttendanceDaily', () => {
     getDailyAttendance.mockResolvedValue({
       rows: [
         { id: 'r1', employee: { id: 'e1', full_name: 'Nguyen Van A', department: 'IT' }, shift: { name: 'Ca sáng', start_time: '08:00' }, date: '2026-07-22', check_in_time: '2026-07-22T01:10:00+00:00', check_out_time: null, status: 'incomplete', type: 'onsite' },
+        { id: null, employee: { id: 'e2', full_name: 'Vang Mat B', department: 'IT' }, shift: { name: 'Ca sáng', start_time: '08:00' }, date: '2026-07-22', check_in_time: null, check_out_time: null, status: 'absent', type: null },
       ],
-      meta: { total: 1, page: 1, per_page: 50 },
+      meta: { total: 2, page: 1, per_page: 50 },
     });
   });
 
@@ -54,5 +57,25 @@ describe('AttendanceDaily', () => {
         expect.objectContaining({ employee_id: 'e1', shift_id: 's1', date: '2026-07-22' })
       );
     });
+  });
+
+  it('opens the detail modal when a row with a real record id is clicked', async () => {
+    getAttendanceDetail.mockResolvedValue({
+      id: 'r1', employee: { id: 'e1', full_name: 'Nguyen Van A' }, shift: { name: 'Ca sáng', start_time: '08:00', end_time: '17:00' },
+      date: '2026-07-22', check_in_time: '2026-07-22T01:10:00+00:00', check_out_time: null, status: 'incomplete', type: 'onsite', device: null, note: '', location: null,
+    });
+    render(<AttendanceDaily />);
+    await screen.findByText('Nguyen Van A');
+    fireEvent.click(screen.getByText('Nguyen Van A'));
+    expect(await screen.findByText('Chi tiết chấm công')).toBeInTheDocument();
+    expect(getAttendanceDetail).toHaveBeenCalledWith('r1');
+  });
+
+  it('does not open the detail modal for a synthesized absent row (no record id)', async () => {
+    render(<AttendanceDaily />);
+    await screen.findByText('Vang Mat B');
+    fireEvent.click(screen.getByText('Vang Mat B'));
+    expect(getAttendanceDetail).not.toHaveBeenCalled();
+    expect(screen.queryByText('Chi tiết chấm công')).not.toBeInTheDocument();
   });
 });

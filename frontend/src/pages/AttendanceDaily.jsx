@@ -10,7 +10,8 @@ import { useAttendanceDaily } from '../hooks/useAttendanceDaily';
 import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useEmployees } from '../hooks/useEmployees';
-import { postManualAttendance } from '../api/attendance';
+import { postManualAttendance, getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
+import AttendanceDetailModal from '../components/AttendanceDetailModal';
 import { formatTime, fromLocalDatetimeInput } from '../lib/time';
 import { STATUS_META } from '../lib/statusMeta';
 
@@ -42,10 +43,38 @@ function AttendanceDaily() {
   const [form, setForm] = useState(EMPTY_MANUAL);
   const [saveError, setSaveError] = useState('');
 
+  const [selectedId, setSelectedId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [detailSaveError, setDetailSaveError] = useState('');
+
   function openCreate() {
     setForm(EMPTY_MANUAL);
     setSaveError('');
     setOpen(true);
+  }
+
+  async function openDetail(recordId) {
+    if (!recordId) return;
+    setSelectedId(recordId);
+    const d = await getAttendanceDetail(recordId);
+    setDetail(d);
+    setDetailSaveError('');
+  }
+
+  function closeDetail() {
+    setSelectedId(null);
+    setDetail(null);
+  }
+
+  async function saveDetail(payload) {
+    setDetailSaveError('');
+    try {
+      await patchAttendanceRecord(selectedId, payload);
+      closeDetail();
+      refetch();
+    } catch (err) {
+      setDetailSaveError(err.response?.data?.error?.message || 'Không lưu được thay đổi');
+    }
   }
 
   async function submit() {
@@ -102,6 +131,7 @@ function AttendanceDaily() {
 
       <Table
         rowKey="_key"
+        onRowClick={(r) => openDetail(r.id)}
         columns={[
           { key: 'employee', label: 'Nhân viên', render: (r) => <span className="font-semibold">{r.employee.full_name}</span> },
           { key: 'department', label: 'Phòng ban', render: (r) => r.employee.department || '—' },
@@ -144,6 +174,14 @@ function AttendanceDaily() {
         </div>
         {saveError && <div className="text-[13px] text-danger mt-3">{saveError}</div>}
       </Modal>
+
+      <AttendanceDetailModal
+        open={!!selectedId && !!detail}
+        detail={detail}
+        onClose={closeDetail}
+        onSave={saveDetail}
+        saveError={detailSaveError}
+      />
     </div>
   );
 }

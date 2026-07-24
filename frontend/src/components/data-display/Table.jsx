@@ -1,4 +1,4 @@
-function Table({ columns, rows, rowKey }) {
+function Table({ columns, rows, rowKey, onRowClick }) {
   const gridTemplateColumns = columns.map((c) => c.width || '1fr').join(' ');
   return (
     <div className="bg-white border border-line rounded-xl overflow-hidden font-body">
@@ -10,9 +10,10 @@ function Table({ columns, rows, rowKey }) {
       {rows.map((row, i) => (
         <div
           key={rowKey ? row[rowKey] : i}
+          onClick={onRowClick ? () => onRowClick(row) : undefined}
           className={`grid px-5 py-3 text-[13.5px] items-center hover:bg-surface-app transition-colors duration-150 ${
-            i < rows.length - 1 ? 'border-b border-surface-sunken' : ''
-          }`}
+            onRowClick ? 'cursor-pointer' : ''
+          } ${i < rows.length - 1 ? 'border-b border-surface-sunken' : ''}`}
           style={{ gridTemplateColumns }}
         >
           {columns.map((c) => (
