@@ -366,7 +366,7 @@ async def test_get_detail_location_office_is_null_when_employee_has_no_office(cl
 async def test_get_detail_location_office_is_null_when_office_has_no_coordinates(client, db_session):
     token, _ = await _login_as(client, db_session, "director-gps5@company.com")
     shift_id = await _insert_shift(db_session)
-    office_id = await _insert_office(db_session, latitude=None, longitude=None, gps_radius_meters=None)
+    office_id = await _insert_office(db_session, latitude=16.05, longitude=None, gps_radius_meters=None)
     emp_id, _ = await _insert_remote_employee(db_session, shift_id, office_id, full_name="No Coords Remote")
     result = await db_session.execute(
         text(
