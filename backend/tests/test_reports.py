@@ -365,3 +365,32 @@ async def test_trend_employee_role_forbidden(client, db_session):
     response = await client.get("/api/reports/trend", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_trend_spans_year_boundary_in_correct_order(db_session):
+    # Task 1 review finding (2026-07-24): the brief's own test list never
+    # exercised the `while m < 1: m += 12; y -= 1` rollover branch -- verified
+    # correct by manual trace during review, but that's not a regression net.
+    # today=2026-01-15, months=3 must yield Nov 2025, Dec 2025, Jan 2026 in
+    # that order.
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id)
+
+    await _insert_record(
+        db_session, emp_id, shift_id, date(2025, 11, 10), "on_time",
+        check_in=datetime(2025, 11, 10, 1, 0, tzinfo=timezone.utc), check_out=datetime(2025, 11, 10, 10, 0, tzinfo=timezone.utc),
+    )
+    await _insert_record(db_session, emp_id, shift_id, date(2025, 12, 15), "absent")
+    await _insert_record(
+        db_session, emp_id, shift_id, date(2026, 1, 8), "late",
+        check_in=datetime(2026, 1, 8, 2, 0, tzinfo=timezone.utc), check_out=datetime(2026, 1, 8, 10, 0, tzinfo=timezone.utc),
+    )
+
+    result = await report_service.get_report_trend(db_session, months=3, dept_id=None, emp_id=None, today=date(2026, 1, 15))
+
+    assert [m["label"] for m in result["months"]] == ["11/2025", "12/2025", "01/2026"]
+    nov, dec, jan = result["months"]
+    assert nov["on_time"] == 1
+    assert dec["absent"] == 1
+    assert jan["late"] == 1
