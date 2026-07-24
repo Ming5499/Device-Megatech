@@ -21,6 +21,12 @@ function Dashboard() {
         <div className="text-[13px] text-ink-400 mt-0.5">{data.date}</div>
       </div>
 
+      {data.stats.late_no_checkin > 0 && (
+        <div className="bg-warning-tint text-[#8A6D1A] rounded-xl px-4 py-3 mb-6 text-[13.5px] font-semibold">
+          ⚠ {data.stats.late_no_checkin} nhân viên chưa chấm công quá 30 phút vào ca
+        </div>
+      )}
+
       <div className="grid grid-cols-4 gap-4 mb-6">
         <KpiCard label="Tổng nhân viên" value={data.stats.total_employees} colorClassName="text-primary" />
         <KpiCard label="Đúng giờ hôm nay" value={data.stats.on_time} colorClassName="text-success" />

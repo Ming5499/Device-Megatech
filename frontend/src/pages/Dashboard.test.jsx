@@ -10,7 +10,7 @@ import { getDashboardSummary } from '../api/dashboard';
 
 const SAMPLE = {
   date: '2026-07-22',
-  stats: { total_employees: 42, on_time: 31, late: 9, remote: 3, absent: 2 },
+  stats: { total_employees: 42, on_time: 31, late: 9, remote: 3, absent: 2, late_no_checkin: 0 },
   recent_checkins: [
     { employee_id: 'e1', full_name: 'Nguyen Van A', department: 'IT', check_in_time: '2026-07-22T08:20:00+07:00', status: 'on_time', type: 'onsite' },
   ],
@@ -35,5 +35,18 @@ describe('Dashboard', () => {
     getDashboardSummary.mockRejectedValue({ response: { data: { error: { message: 'Lỗi tải dashboard' } } } });
     render(<Dashboard />);
     expect(await screen.findByText('Lỗi tải dashboard')).toBeInTheDocument();
+  });
+
+  it('shows the late-no-checkin banner when count is greater than 0', async () => {
+    getDashboardSummary.mockResolvedValue({ ...SAMPLE, stats: { ...SAMPLE.stats, late_no_checkin: 3 } });
+    render(<Dashboard />);
+    expect(await screen.findByText(/3 nhân viên chưa chấm công quá 30 phút vào ca/)).toBeInTheDocument();
+  });
+
+  it('does not show the late-no-checkin banner when count is 0', async () => {
+    getDashboardSummary.mockResolvedValue({ ...SAMPLE, stats: { ...SAMPLE.stats, late_no_checkin: 0 } });
+    render(<Dashboard />);
+    await screen.findByText('42');
+    expect(screen.queryByText(/chưa chấm công quá 30 phút/)).not.toBeInTheDocument();
   });
 });
