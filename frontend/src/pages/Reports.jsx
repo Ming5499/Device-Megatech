@@ -10,6 +10,8 @@ import { useEmployees } from '../hooks/useEmployees';
 import { useMonthlyReport } from '../hooks/useMonthlyReport';
 import { useOvertimeReport } from '../hooks/useOvertimeReport';
 import { exportMonthlyReport } from '../api/reports';
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList } from 'recharts';
+import { useReportTrend } from '../hooks/useReportTrend';
 
 const SUMMARY_COLUMNS = [
   { key: 'full_name', label: 'Họ tên', render: (r) => <span className="font-semibold">{r.employee.full_name}</span> },
@@ -28,6 +30,14 @@ const OVERTIME_COLUMNS = [
   { key: 'shift', label: 'Ca', render: (r) => r.shift || '—' },
   { key: 'days', label: 'Số ngày OT' },
   { key: 'hours', label: 'Tổng giờ OT', render: (r) => `${r.hours}h` },
+];
+
+const TREND_COLUMNS = [
+  { key: 'label', label: 'Tháng', render: (r) => <span className="font-semibold">{r.label}</span> },
+  { key: 'on_time', label: 'Đúng giờ' },
+  { key: 'late', label: 'Muộn' },
+  { key: 'absent', label: 'Vắng' },
+  { key: 'overtime_hours', label: 'Giờ OT', render: (r) => `${r.overtime_hours}h` },
 ];
 
 function Reports() {
@@ -56,6 +66,11 @@ function Reports() {
 
   const { data: summary, loading: summaryLoading, error: summaryError } = useMonthlyReport(filters);
   const { data: overtime, loading: overtimeLoading, error: overtimeError } = useOvertimeReport(filters);
+  const { data: trend, loading: trendLoading, error: trendError } = useReportTrend({
+    months: 6,
+    dept_id: deptFilter === 'all' ? undefined : deptFilter,
+    emp_id: empFilter === 'all' ? undefined : empFilter,
+  });
 
   const byDepartment = useMemo(() => {
     if (!summary) return [];
@@ -103,6 +118,7 @@ function Reports() {
             { id: 'summary', label: 'Tổng hợp' },
             { id: 'department', label: 'Theo phòng ban' },
             { id: 'overtime', label: 'Overtime' },
+            { id: 'trend', label: 'Biểu đồ' },
           ]}
           activeId={tab}
           onSelect={setTab}
@@ -160,6 +176,44 @@ function Reports() {
         overtimeError ? <div className="text-sm text-danger">{overtimeError}</div> :
         !overtime ? <div className="text-sm text-ink-400">Đang tải...</div> :
         <Table rowKey="_key" columns={OVERTIME_COLUMNS} rows={overtime.records.map((r) => ({ ...r, _key: r.employee.id }))} />
+      )}
+
+      {tab === 'trend' && (
+        trendLoading ? <div className="text-sm text-ink-400">Đang tải...</div> :
+        trendError ? <div className="text-sm text-danger">{trendError}</div> :
+        !trend ? <div className="text-sm text-ink-400">Đang tải...</div> :
+        <div className="flex flex-col gap-4">
+          <div className="bg-white border border-line rounded-xl p-5 overflow-x-auto">
+            <div className="text-[15.5px] font-bold font-display mb-3.5">Đúng giờ / Muộn / Vắng theo tháng</div>
+            <BarChart width={720} height={300} data={trend.months}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+              <YAxis tick={{ fontSize: 12 }} />
+              <Tooltip />
+              <Legend />
+              <Bar dataKey="on_time" name="Đúng giờ" fill="#43A047" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="late" name="Muộn" fill="#FBC02D" radius={[4, 4, 0, 0]}>
+                <LabelList dataKey="late" position="top" fill="#1A2226" fontSize={11} />
+              </Bar>
+              <Bar dataKey="absent" name="Vắng" fill="#E53935" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </div>
+
+          <div className="bg-white border border-line rounded-xl p-5 overflow-x-auto">
+            <div className="text-[15.5px] font-bold font-display mb-3.5">Giờ tăng ca theo tháng</div>
+            <LineChart width={720} height={300} data={trend.months}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+              <YAxis tick={{ fontSize: 12 }} />
+              <Tooltip />
+              <Line type="monotone" dataKey="overtime_hours" name="Giờ OT" stroke="#2E7D32" strokeWidth={2} dot={{ r: 4 }} />
+            </LineChart>
+          </div>
+
+          <div className="bg-white border border-line rounded-xl overflow-x-auto">
+            <Table rowKey="label" columns={TREND_COLUMNS} rows={trend.months} />
+          </div>
+        </div>
       )}
     </div>
   );

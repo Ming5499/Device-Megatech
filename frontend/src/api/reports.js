@@ -24,3 +24,8 @@ export async function exportMonthlyReport(params) {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export async function getReportTrend(params) {
+  const { data } = await api.get('/api/reports/trend', { params });
+  return data.data;
+}

@@ -6,11 +6,12 @@ vi.mock('../api/reports', () => ({
   getMonthlyReport: vi.fn(),
   getOvertimeReport: vi.fn(),
   exportMonthlyReport: vi.fn(),
+  getReportTrend: vi.fn(),
 }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/employees', () => ({ getEmployees: vi.fn() }));
 
-import { getMonthlyReport, getOvertimeReport, exportMonthlyReport } from '../api/reports';
+import { getMonthlyReport, getOvertimeReport, exportMonthlyReport, getReportTrend } from '../api/reports';
 import { getDepartments } from '../api/departments';
 import { getEmployees } from '../api/employees';
 
@@ -26,6 +27,7 @@ describe('Reports', () => {
       ],
     });
     getOvertimeReport.mockResolvedValue({ period: '01/07/2026 - 31/07/2026', records: [] });
+    getReportTrend.mockResolvedValue({ months: [] });
   });
 
   it('renders the summary table', async () => {
@@ -84,5 +86,32 @@ describe('Reports', () => {
     await screen.findAllByText('Nguyen Van A');
     fireEvent.click(screen.getByRole('button', { name: 'Overtime' }));
     expect(await screen.findByText('6.5h')).toBeInTheDocument();
+  });
+
+  it('renders the trend tab with the summary table from fetched data', async () => {
+    getReportTrend.mockResolvedValue({
+      months: [
+        { month: 6, year: 2026, label: '06/2026', on_time: 18, late: 2, absent: 1, incomplete: 0, overtime_hours: 4.5 },
+        { month: 7, year: 2026, label: '07/2026', on_time: 20, late: 1, absent: 0, incomplete: 1, overtime_hours: 6.5 },
+      ],
+    });
+    render(<Reports />);
+    await screen.findAllByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Biểu đồ' }));
+
+    expect(await screen.findByText('4.5h')).toBeInTheDocument();
+    expect(screen.getByText('6.5h')).toBeInTheDocument();
+  });
+
+  it('calls getReportTrend with the current department/employee filters', async () => {
+    render(<Reports />);
+    await screen.findAllByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Biểu đồ' }));
+
+    await waitFor(() => {
+      expect(getReportTrend).toHaveBeenCalledWith(expect.objectContaining({ months: 6 }));
+    });
   });
 });
