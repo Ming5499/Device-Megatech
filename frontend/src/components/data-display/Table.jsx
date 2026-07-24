@@ -11,9 +11,11 @@ function Table({ columns, rows, rowKey, onRowClick }) {
         <div
           key={rowKey ? row[rowKey] : i}
           onClick={onRowClick ? () => onRowClick(row) : undefined}
-          className={`grid px-5 py-3 text-[13.5px] items-center hover:bg-surface-app transition-colors duration-150 ${
-            onRowClick ? 'cursor-pointer' : ''
-          } ${i < rows.length - 1 ? 'border-b border-surface-sunken' : ''}`}
+          className={[
+            'grid px-5 py-3 text-[13.5px] items-center hover:bg-surface-app transition-colors duration-150',
+            onRowClick && 'cursor-pointer',
+            i < rows.length - 1 && 'border-b border-surface-sunken',
+          ].filter(Boolean).join(' ')}
           style={{ gridTemplateColumns }}
         >
           {columns.map((c) => (
