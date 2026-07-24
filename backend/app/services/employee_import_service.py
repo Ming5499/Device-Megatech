@@ -4,6 +4,7 @@ from fastapi import UploadFile
 from openpyxl import load_workbook
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
@@ -115,6 +116,13 @@ async def import_employees_from_excel(db: AsyncSession, file: UploadFile, caller
             employee = await employee_service.create_employee(db, payload, caller_role)
         except AppError as exc:
             errors.append({"row": idx, "message": exc.message})
+            continue
+        except IntegrityError:
+            # create_employee already rolled back before re-raising an unrecognized
+            # IntegrityError (i.e. one that isn't the email/device_user_id uniqueness
+            # cases it already converts to AppError) -- the session is clean, so this
+            # row can be skipped without aborting the rest of the batch.
+            errors.append({"row": idx, "message": "Không thể tạo nhân viên do vi phạm ràng buộc dữ liệu"})
             continue
 
         created.append({

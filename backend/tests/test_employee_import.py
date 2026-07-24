@@ -189,3 +189,31 @@ async def test_import_employee_role_forbidden(client, db_session):
     )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_import_reports_row_error_for_unrecognized_integrity_error_but_creates_others(client, db_session):
+    # Review finding (2026-07-24): create_employee re-raises a bare IntegrityError
+    # (unwrapped) for any DB constraint violation other than the two it explicitly
+    # recognizes (email/device_user_id uniqueness). "a'b@company.com" passes
+    # Pydantic's EmailStr (which permits a quoted-string local part) but fails the
+    # DB's own chk_employees_email_format CHECK constraint (no apostrophe allowed),
+    # so it triggers exactly that unrecognized-IntegrityError path. This must be
+    # caught per-row, not crash the whole import.
+    token = await _login_as(client, db_session, "hr-import8@company.com", role="HR")
+
+    rows = [
+        HEADER,
+        ["Ky Tu La", "a'b@company.com", "EMPLOYEE", "", "", "", "", "", ""],
+        ["Nhan Vien Binh Thuong", "import-f@company.com", "EMPLOYEE", "", "", "", "", "", ""],
+    ]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert len(data["created"]) == 1
+    assert data["created"][0]["email"] == "import-f@company.com"
+    assert len(data["errors"]) == 1
+    assert data["errors"][0]["row"] == 2
