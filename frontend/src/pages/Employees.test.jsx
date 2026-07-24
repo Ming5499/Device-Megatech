@@ -113,7 +113,10 @@ describe('Employees', () => {
       expect(getCalendar).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), { emp_id: 'e1' });
       expect(getMonthlyReport).toHaveBeenCalledWith(expect.objectContaining({ emp_id: 'e1' }));
     });
-    expect(await screen.findByText('20')).toBeInTheDocument();
+    await screen.findByText('Đúng giờ');
+    // Scoped to the stat's own container: a bare findByText('19') would be ambiguous
+    // since the mini calendar also renders a plain "19" day-of-month span.
+    expect(screen.getByText('Đúng giờ').parentElement).toHaveTextContent('19');
   });
 
   it('shows a fallback message when the employee has no attendance data this month', async () => {
