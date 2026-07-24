@@ -566,3 +566,38 @@ async def test_kiosk_manual_attendance_check_out_preserves_original_type(db_sess
         text("SELECT type FROM attendance_records WHERE id = :id"), {"id": record_id}
     )).fetchone()
     assert row.type == "onsite"
+
+
+@pytest.mark.asyncio
+async def test_company_info_route_requires_kiosk_cookie(client, db_session):
+    resp = await client.get("/api/kiosk/company-info")
+    assert resp.status_code == 401
+    assert resp.json()["error"]["code"] == "INVALID_KIOSK_TOKEN"
+
+
+@pytest.mark.asyncio
+async def test_company_info_returns_name_and_logo_when_company_exists(client, db_session):
+    await db_session.execute(
+        text("INSERT INTO companies (name, logo_url) VALUES ('Fuwa Co', '/uploads/logo.png')")
+    )
+    await db_session.commit()
+    device_id = await _insert_device(db_session)
+    _, raw_token = await _insert_kiosk_token(db_session, device_id)
+    client.cookies.set("fuwa_kiosk_token", raw_token)
+
+    resp = await client.get("/api/kiosk/company-info")
+
+    assert resp.status_code == 200
+    assert resp.json()["data"] == {"name": "Fuwa Co", "logo_url": "/uploads/logo.png"}
+
+
+@pytest.mark.asyncio
+async def test_company_info_returns_nulls_when_no_company_row(client, db_session):
+    device_id = await _insert_device(db_session)
+    _, raw_token = await _insert_kiosk_token(db_session, device_id)
+    client.cookies.set("fuwa_kiosk_token", raw_token)
+
+    resp = await client.get("/api/kiosk/company-info")
+
+    assert resp.status_code == 200
+    assert resp.json()["data"] == {"name": None, "logo_url": None}

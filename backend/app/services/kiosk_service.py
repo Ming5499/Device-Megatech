@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import AppError
 from app.core.config import settings
 from app.models.attendance_record import AttendanceRecord
+from app.models.company import Company
 from app.models.department import Department
 from app.models.device import Device
 from app.models.device_event import DeviceEvent
@@ -200,3 +201,10 @@ async def kiosk_manual_attendance(db: AsyncSession, kiosk: KioskToken, employee_
     await db.commit()
     await db.refresh(record)
     return {"id": str(record.id), "status": record.status, "type": record.type}
+
+
+async def get_company_info(db: AsyncSession) -> dict:
+    result = (await db.execute(select(Company.name, Company.logo_url).limit(1))).first()
+    if result is None:
+        return {"name": None, "logo_url": None}
+    return {"name": result.name, "logo_url": result.logo_url}

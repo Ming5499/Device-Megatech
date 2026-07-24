@@ -70,3 +70,12 @@ async def manual_attendance(
 ):
     result = await kiosk_service.kiosk_manual_attendance(db, kiosk, payload.employee_id, payload.action)
     return success_response(result)
+
+
+@router.get("/company-info")
+async def company_info(
+    kiosk: KioskToken = Depends(get_kiosk_context),
+    db: AsyncSession = Depends(get_db),
+):
+    info = await kiosk_service.get_company_info(db)
+    return success_response(info)
