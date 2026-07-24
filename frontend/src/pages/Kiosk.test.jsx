@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Kiosk from './Kiosk';
 
@@ -43,7 +43,9 @@ describe('Kiosk', () => {
     await waitFor(() => expect(getRecentEvents).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Nguyen Van A')).toBeInTheDocument();
 
-    vi.advanceTimersByTime(5000);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
     await waitFor(() => expect(getRecentEvents).toHaveBeenCalledTimes(2));
   });
 
@@ -104,7 +106,9 @@ describe('Kiosk', () => {
     await screen.findByText('Nguyen Van A');
     const initial = screen.getByTestId('kiosk-clock').textContent;
 
-    vi.advanceTimersByTime(1000);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
 
     await waitFor(() => {
       expect(screen.getByTestId('kiosk-clock').textContent).not.toBe(initial);
