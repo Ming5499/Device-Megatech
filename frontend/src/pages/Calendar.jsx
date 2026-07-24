@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import Select from '../components/forms/Select';
-import Modal from '../components/overlays/Modal';
-import Button from '../components/forms/Button';
 import { useAttendanceCalendar } from '../hooks/useAttendanceCalendar';
 import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useEmployees } from '../hooks/useEmployees';
 import { getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
-import { toLocalDatetimeInput, fromLocalDatetimeInput } from '../lib/time';
+import AttendanceDetailModal from '../components/AttendanceDetailModal';
 import { STATUS_META } from '../lib/statusMeta';
 
 function daysInMonth(month, year) {
@@ -23,9 +21,6 @@ function Calendar() {
   const [empFilter, setEmpFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
-  const [editCheckIn, setEditCheckIn] = useState('');
-  const [editCheckOut, setEditCheckOut] = useState('');
-  const [editNote, setEditNote] = useState('');
   const [saveError, setSaveError] = useState('');
 
   const filters = {
@@ -55,9 +50,6 @@ function Calendar() {
     setSelectedId(recordId);
     const d = await getAttendanceDetail(recordId);
     setDetail(d);
-    setEditCheckIn(toLocalDatetimeInput(d.check_in_time));
-    setEditCheckOut(toLocalDatetimeInput(d.check_out_time));
-    setEditNote(d.note || '');
     setSaveError('');
   }
 
@@ -66,14 +58,10 @@ function Calendar() {
     setDetail(null);
   }
 
-  async function saveEdit() {
+  async function handleSave(payload) {
     setSaveError('');
     try {
-      await patchAttendanceRecord(selectedId, {
-        check_in_time: fromLocalDatetimeInput(editCheckIn),
-        check_out_time: fromLocalDatetimeInput(editCheckOut),
-        note: editNote,
-      });
+      await patchAttendanceRecord(selectedId, payload);
       closeModal();
       refetch();
     } catch (err) {
@@ -144,39 +132,13 @@ function Calendar() {
         </div>
       </div>
 
-      <Modal
+      <AttendanceDetailModal
         open={!!selectedId && !!detail}
-        title="Chi tiết chấm công"
+        detail={detail}
         onClose={closeModal}
-        footer={
-          <>
-            <Button variant="secondary" onClick={closeModal}>Đóng</Button>
-            <Button variant="primary" onClick={saveEdit}>Lưu</Button>
-          </>
-        }
-      >
-        {detail && (
-          <div className="flex flex-col gap-3.5 min-w-[380px]">
-            <div className="text-[13.5px]">
-              <span className="font-semibold">{detail.employee.full_name}</span>
-              <span className="text-ink-400"> · {detail.shift?.name}</span>
-            </div>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12.5px] font-semibold text-ink-400">Giờ vào</span>
-              <input type="datetime-local" value={editCheckIn} onChange={(e) => setEditCheckIn(e.target.value)} className="px-3 py-2.5 rounded-lg border border-line text-[13.5px]" />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12.5px] font-semibold text-ink-400">Giờ ra</span>
-              <input type="datetime-local" value={editCheckOut} onChange={(e) => setEditCheckOut(e.target.value)} className="px-3 py-2.5 rounded-lg border border-line text-[13.5px]" />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12.5px] font-semibold text-ink-400">Ghi chú</span>
-              <input type="text" value={editNote} onChange={(e) => setEditNote(e.target.value)} className="px-3 py-2.5 rounded-lg border border-line text-[13.5px]" />
-            </label>
-            {saveError && <div className="text-[13px] text-danger">{saveError}</div>}
-          </div>
-        )}
-      </Modal>
+        onSave={handleSave}
+        saveError={saveError}
+      />
     </div>
   );
 }
