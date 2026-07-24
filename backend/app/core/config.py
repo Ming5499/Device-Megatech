@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = False
     frontend_origin: str = "http://localhost:5173"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
 
 
 settings = Settings()
