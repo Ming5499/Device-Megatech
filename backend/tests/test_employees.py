@@ -392,6 +392,77 @@ async def test_reset_password_revokes_existing_refresh_tokens(client, db_session
     assert refresh_resp.json()["error"]["code"] == "TOKEN_EXPIRED"
 
 
+@pytest.mark.asyncio
+async def test_reset_password_not_emailed_when_smtp_not_configured(client, db_session, monkeypatch):
+    from app.core import email_client
+
+    send_calls = []
+
+    def _fake_send_email(*args, **kwargs):
+        send_calls.append((args, kwargs))
+        return True
+
+    monkeypatch.setattr(email_client, "send_email", _fake_send_email)
+
+    token = await _login_as(client, db_session, "hr@company.com")
+    emp_id = await _insert_employee(db_session, "target@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/reset-password", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["emailed"] is False
+    assert send_calls == []
+
+
+@pytest.mark.asyncio
+async def test_reset_password_emailed_true_when_smtp_configured_and_send_succeeds(client, db_session, monkeypatch):
+    from app.core import email_client
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_from", "noreply@fuwa.com.vn")
+    monkeypatch.setattr(email_client, "send_email", lambda *a, **kw: True)
+
+    token = await _login_as(client, db_session, "hr@company.com")
+    emp_id = await _insert_employee(db_session, "target@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/reset-password", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["emailed"] is True
+    assert len(body["temp_password"]) >= 10
+
+
+@pytest.mark.asyncio
+async def test_reset_password_still_succeeds_when_smtp_configured_but_send_fails(client, db_session, monkeypatch):
+    from app.core import email_client
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_from", "noreply@fuwa.com.vn")
+    monkeypatch.setattr(email_client, "send_email", lambda *a, **kw: False)
+
+    token = await _login_as(client, db_session, "hr@company.com")
+    emp_id = await _insert_employee(db_session, "target@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/reset-password", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["emailed"] is False
+    assert len(body["temp_password"]) >= 10
+
+
 def _make_test_image_bytes():
     img = Image.new("RGB", (600, 600), (10, 20, 30))
     buf = BytesIO()

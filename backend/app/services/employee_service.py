@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
+from app.core import email_client
 from app.core.security import hash_password
 from app.models.department import Department
 from app.models.employee import Employee
@@ -143,7 +144,7 @@ def _generate_temp_password() -> str:
     return "".join(secrets.choice(alphabet) for _ in range(12))
 
 
-async def reset_password(db: AsyncSession, employee_id: str, caller_role: str) -> str:
+async def reset_password(db: AsyncSession, employee_id: str, caller_role: str) -> tuple[str, bool]:
     employee = await get_employee_or_404(db, employee_id)
 
     if employee.role == "DIRECTOR" and caller_role == "HR":
@@ -154,7 +155,18 @@ async def reset_password(db: AsyncSession, employee_id: str, caller_role: str) -
     employee.updated_at = datetime.now(timezone.utc)
     await revoke_all_refresh_tokens(db, employee.id)
     await db.commit()
-    return temp_password
+
+    emailed = False
+    if email_client.is_configured():
+        emailed = email_client.send_email(
+            employee.email,
+            "Mật khẩu tạm thời - Fuwa AMS",
+            f"Chào {employee.full_name},\n\n"
+            "Mật khẩu đăng nhập Fuwa AMS của bạn đã được đặt lại. Mật khẩu tạm thời:\n\n"
+            f"{temp_password}\n\n"
+            "Vui lòng đăng nhập và đổi mật khẩu ngay để đảm bảo an toàn tài khoản.",
+        )
+    return temp_password, emailed
 
 
 async def update_employee_photo(db: AsyncSession, employee_id: str, file: UploadFile) -> str:
