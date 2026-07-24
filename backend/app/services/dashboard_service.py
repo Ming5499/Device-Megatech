@@ -84,6 +84,7 @@ async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = No
             )
         ).scalars().all()
     checked_in_yesterday_emp_ids = {r.employee_id for r in yesterday_records if r.check_in_time is not None}
+    excused_yesterday_emp_ids = {r.employee_id for r in yesterday_records if r.status == "absent"}
 
     late_no_checkin_ids = set()
     for e in employees_with_shift:
@@ -93,12 +94,20 @@ async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = No
 
         if isoweekday in shift.working_days:
             start_dt = datetime.combine(today, shift.start_time, tzinfo=VN_TZ)
-            if now >= start_dt + timedelta(minutes=30) and e.id not in checked_in_today_emp_ids:
+            if (
+                now >= start_dt + timedelta(minutes=30)
+                and e.id not in checked_in_today_emp_ids
+                and e.id not in absent_record_emp_ids
+            ):
                 late_no_checkin_ids.add(e.id)
 
         if shift.is_overnight and isoweekday_yesterday in shift.working_days:
             start_dt = datetime.combine(yesterday, shift.start_time, tzinfo=VN_TZ)
-            if now >= start_dt + timedelta(minutes=30) and e.id not in checked_in_yesterday_emp_ids:
+            if (
+                now >= start_dt + timedelta(minutes=30)
+                and e.id not in checked_in_yesterday_emp_ids
+                and e.id not in excused_yesterday_emp_ids
+            ):
                 late_no_checkin_ids.add(e.id)
 
     late_no_checkin = len(late_no_checkin_ids)

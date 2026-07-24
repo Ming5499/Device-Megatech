@@ -287,3 +287,45 @@ async def test_late_no_checkin_excludes_shift_not_in_working_days(db_session):
     result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
 
     assert result["stats"]["late_no_checkin"] == 0
+
+
+@pytest.mark.asyncio
+async def test_late_no_checkin_excludes_employee_with_hr_documented_excused_absence(db_session):
+    # Whole-branch review finding (2026-07-24): an employee HR already marked
+    # status="absent" (check_in_time=NULL, e.g. approved leave) must not also
+    # surface in the "chưa chấm công" alert -- they're fully accounted for, and
+    # the banner exists to prompt action on people whose whereabouts are
+    # genuinely unknown. Mirrors how the neighboring `absent` stat's own test
+    # (test_dashboard_summary_counts_persisted_absent_record) exercises this
+    # same row shape.
+    from app.services import dashboard_service
+
+    now = datetime(2026, 7, 24, 9, 0, tzinfo=dashboard_service.VN_TZ)
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Nghi Phep', '08:25', '23:59', 10, '{1,2,3,4,5,6,7}', false)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Nghi Phep Co Phep', 'excused-absence@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type, note) "
+            "VALUES (:emp, :shift, :date, NULL, 'absent', 'onsite', 'Nghi phep co phep')"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": now.date()},
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["late_no_checkin"] == 0
