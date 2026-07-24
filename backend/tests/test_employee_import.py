@@ -1,0 +1,191 @@
+import uuid
+from io import BytesIO
+
+import pytest
+from openpyxl import Workbook
+from sqlalchemy import text
+
+from app.core.security import hash_password
+
+HEADER = [
+    "Họ tên", "Email", "Vai trò", "Chức danh", "Phòng ban", "Ca làm", "Cơ sở",
+    "Mã nhân viên (Device ID)", "Cho phép remote",
+]
+
+
+def _build_xlsx(rows: list[list]) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    for row in rows:
+        ws.append(row)
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf.read()
+
+
+async def _login_as(client, db_session, email, role="DIRECTOR"):
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, allow_remote, is_active) "
+            "VALUES (:id, 'Test', :email, :hash, :role, false, true)"
+        ),
+        {"id": emp_id, "email": email, "hash": hash_password("Secret@123"), "role": role},
+    )
+    await db_session.commit()
+    resp = await client.post("/api/auth/login", json={"email": email, "password": "Secret@123"})
+    return resp.json()["data"]["access_token"]
+
+
+async def _insert_department(db_session, name="IT"):
+    dept_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO departments (id, name) VALUES (:id, :name)"), {"id": dept_id, "name": name}
+    )
+    await db_session.commit()
+    return dept_id
+
+
+def _upload(rows):
+    return {"file": ("employees.xlsx", _build_xlsx(rows), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+
+
+@pytest.mark.asyncio
+async def test_import_creates_all_valid_rows(client, db_session):
+    token = await _login_as(client, db_session, "hr-import@company.com", role="HR")
+    await _insert_department(db_session, "IT")
+
+    rows = [
+        HEADER,
+        ["Nguyen Van A", "import-a@company.com", "EMPLOYEE", "Dev", "IT", "", "", "", ""],
+        ["Tran Thi B", "import-b@company.com", "", "", "", "", "", "", "Có"],
+    ]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert len(data["created"]) == 2
+    assert data["errors"] == []
+    assert data["created"][0]["email"] == "import-a@company.com"
+    assert len(data["created"][0]["temp_password"]) >= 10
+
+
+@pytest.mark.asyncio
+async def test_import_reports_row_error_for_duplicate_email_but_creates_others(client, db_session):
+    token = await _login_as(client, db_session, "hr-import2@company.com", role="HR")
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, allow_remote, is_active) "
+            "VALUES (:id, 'Existing', 'dup@company.com', 'x', 'EMPLOYEE', false, true)"
+        ),
+        {"id": str(uuid.uuid4())},
+    )
+    await db_session.commit()
+
+    rows = [
+        HEADER,
+        ["Trung Duplicate", "dup@company.com", "EMPLOYEE", "", "", "", "", "", ""],
+        ["Le Thi C", "import-c@company.com", "EMPLOYEE", "", "", "", "", "", ""],
+    ]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert len(data["created"]) == 1
+    assert data["created"][0]["email"] == "import-c@company.com"
+    assert len(data["errors"]) == 1
+    assert data["errors"][0]["row"] == 2
+
+
+@pytest.mark.asyncio
+async def test_import_reports_row_error_for_unknown_department(client, db_session):
+    token = await _login_as(client, db_session, "hr-import3@company.com", role="HR")
+
+    rows = [HEADER, ["Nguyen Van D", "import-d@company.com", "EMPLOYEE", "", "Phong Khong Ton Tai", "", "", "", ""]]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["created"] == []
+    assert len(data["errors"]) == 1
+    assert "Phong Khong Ton Tai" in data["errors"][0]["message"]
+
+
+@pytest.mark.asyncio
+async def test_import_hr_cannot_create_director_row_but_others_still_created(client, db_session):
+    token = await _login_as(client, db_session, "hr-import4@company.com", role="HR")
+
+    rows = [
+        HEADER,
+        ["Muon Lam Sep", "wannabe-director@company.com", "DIRECTOR", "", "", "", "", "", ""],
+        ["Nhan Vien Binh Thuong", "import-e@company.com", "EMPLOYEE", "", "", "", "", "", ""],
+    ]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert len(data["created"]) == 1
+    assert data["created"][0]["email"] == "import-e@company.com"
+    assert len(data["errors"]) == 1
+    assert data["errors"][0]["row"] == 2
+
+
+@pytest.mark.asyncio
+async def test_import_rejects_non_xlsx_file(client, db_session):
+    token = await _login_as(client, db_session, "hr-import5@company.com", role="HR")
+
+    response = await client.post(
+        "/api/employees/import",
+        files={"file": ("notes.txt", b"just some plain text", "text/plain")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_FILE"
+
+
+@pytest.mark.asyncio
+async def test_import_rejects_more_than_500_rows(client, db_session):
+    token = await _login_as(client, db_session, "hr-import6@company.com", role="HR")
+
+    rows = [HEADER] + [[f"NV {i}", f"bulk{i}@company.com", "EMPLOYEE", "", "", "", "", "", ""] for i in range(501)]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "TOO_MANY_ROWS"
+
+
+@pytest.mark.asyncio
+async def test_import_rejects_wrong_header(client, db_session):
+    token = await _login_as(client, db_session, "hr-import7@company.com", role="HR")
+
+    rows = [["Ten", "Mail"], ["Nguyen Van A", "wrong-header@company.com"]]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_TEMPLATE"
+
+
+@pytest.mark.asyncio
+async def test_import_employee_role_forbidden(client, db_session):
+    token = await _login_as(client, db_session, "emp-import@company.com", role="EMPLOYEE")
+
+    rows = [HEADER, ["Nguyen Van A", "forbidden@company.com", "EMPLOYEE", "", "", "", "", "", ""]]
+    response = await client.post(
+        "/api/employees/import", files=_upload(rows), headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 403

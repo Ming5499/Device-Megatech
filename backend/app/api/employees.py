@@ -5,6 +5,7 @@ from app.api.deps import require_role
 from app.db.deps import get_db
 from app.schemas.common import success_response
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.services import employee_import_service
 from app.services import employee_service
 
 router = APIRouter(prefix="/api/employees", tags=["employees"])
@@ -39,6 +40,16 @@ async def create_employee(
 ):
     employee = await employee_service.create_employee(db, payload, current["role"])
     return success_response(await employee_service.to_employee_out(db, employee))
+
+
+@router.post("/import")
+async def import_employees(
+    file: UploadFile = File(...),
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await employee_import_service.import_employees_from_excel(db, file, current["role"])
+    return success_response(result)
 
 
 @router.get("/{employee_id}")
