@@ -290,6 +290,101 @@ async def test_get_detail_employee_viewing_others_record_returns_403(client, db_
 
 
 @pytest.mark.asyncio
+async def test_get_detail_includes_location_for_remote_record_with_office(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=200)
+    emp_id, _ = await _insert_remote_employee(db_session, shift_id, office_id, full_name="GPS Remote")
+    token, _ = await _login_as(client, db_session, "director-gps1@company.com")
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type, check_in_lat, check_in_lng) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'remote', 16.0680, 108.2210) RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": date.today(), "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    location = response.json()["data"]["location"]
+    assert location["check_in_lat"] == pytest.approx(16.0680)
+    assert location["check_in_lng"] == pytest.approx(108.2210)
+    assert location["office"]["name"] == "Test Office"
+    assert location["office"]["latitude"] == pytest.approx(16.0678)
+    assert location["office"]["longitude"] == pytest.approx(108.2208)
+    assert location["office"]["radius_meters"] == 200
+
+
+@pytest.mark.asyncio
+async def test_get_detail_location_is_null_for_onsite_record(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-gps2@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="Onsite Person")
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite') RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": date.today(), "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.json()["data"]["location"] is None
+
+
+@pytest.mark.asyncio
+async def test_get_detail_location_office_is_null_when_employee_has_no_office(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-gps3@company.com")
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id, full_name="No Office Remote")
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type, check_in_lat, check_in_lng) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'remote', 16.05, 108.20) RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": date.today(), "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    location = response.json()["data"]["location"]
+    assert location["check_in_lat"] == pytest.approx(16.05)
+    assert location["office"] is None
+
+
+@pytest.mark.asyncio
+async def test_get_detail_location_radius_falls_back_to_company_default(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=150)
+    shift_id = await _insert_shift(db_session)
+    office_id = await _insert_office(db_session, latitude=21.0285, longitude=105.8542, gps_radius_meters=None)
+    emp_id, _ = await _insert_remote_employee(db_session, shift_id, office_id, full_name="Fallback Remote")
+    token, _ = await _login_as(client, db_session, "director-gps4@company.com")
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type, check_in_lat, check_in_lng) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'remote', 21.03, 105.85) RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": date.today(), "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.json()["data"]["location"]["office"]["radius_meters"] == 150
+
+
+@pytest.mark.asyncio
 async def test_patch_updates_times_and_recalculates_status(client, db_session):
     token, director_id = await _login_as(client, db_session, "director-patch1@company.com")
     shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)

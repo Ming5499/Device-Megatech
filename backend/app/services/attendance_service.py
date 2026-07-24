@@ -205,6 +205,25 @@ async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: 
             if device_row is not None:
                 device = {"id": str(device_row.id), "name": device_row.name}
 
+    location = None
+    if record.check_in_lat is not None:
+        office_info = None
+        if employee.office_id is not None:
+            office = await db.get(Office, employee.office_id)
+            if office is not None and office.latitude is not None:
+                company = (await db.execute(select(Company).limit(1))).scalar_one()
+                office_info = {
+                    "name": office.name,
+                    "latitude": float(office.latitude),
+                    "longitude": float(office.longitude),
+                    "radius_meters": resolve_gps_radius(office, company),
+                }
+        location = {
+            "check_in_lat": float(record.check_in_lat),
+            "check_in_lng": float(record.check_in_lng),
+            "office": office_info,
+        }
+
     return {
         "id": str(record.id),
         "employee": {"id": str(employee.id), "full_name": employee.full_name},
@@ -220,6 +239,7 @@ async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: 
         "type": record.type,
         "device": device,
         "note": record.note,
+        "location": location,
     }
 
 
