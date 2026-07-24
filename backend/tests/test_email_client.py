@@ -74,3 +74,12 @@ def test_send_email_succeeds_and_sends_correct_message(monkeypatch):
     assert sent[0]["From"] == "noreply@fuwa.com.vn"
     assert sent[0]["Subject"] == "Mật khẩu tạm thời - Fuwa AMS"
     assert sent[0].get_content().strip() == "Mật khẩu tạm: Xk9#mQ2p"
+
+
+def test_send_email_returns_false_when_subject_contains_invalid_header_characters(monkeypatch):
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_from", "noreply@fuwa.com.vn")
+
+    result = email_client.send_email("target@company.com", "Subject\nX-Injected: evil", "Body")
+
+    assert result is False
