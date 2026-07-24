@@ -64,3 +64,15 @@ async def export_monthly(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/trend")
+async def get_trend(
+    months: int = Query(default=6, ge=1, le=12),
+    dept_id: str | None = None,
+    emp_id: str | None = None,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await report_service.get_report_trend(db, months, dept_id, emp_id)
+    return success_response(result)

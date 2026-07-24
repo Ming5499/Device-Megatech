@@ -198,3 +198,40 @@ async def get_overtime_report(
             }
         )
     return {"period": _period_label(start_date, end_date), "records": result_records}
+
+
+async def get_report_trend(
+    db: AsyncSession, months: int, dept_id: str | None, emp_id: str | None, today: date | None = None
+) -> dict:
+    today = today or date.today()
+    result_months = []
+    for i in range(months - 1, -1, -1):
+        y = today.year
+        m = today.month - i
+        while m < 1:
+            m += 12
+            y -= 1
+        start = date(y, m, 1)
+        last_day = calendar.monthrange(y, m)[1]
+        end = date(y, m, last_day)
+
+        monthly = await get_monthly_report_cached(db, start, end, dept_id, emp_id)
+        overtime = await get_overtime_report(db, start, end, dept_id, emp_id)
+
+        on_time = sum(r["on_time"] for r in monthly["records"])
+        late = sum(r["late"] for r in monthly["records"])
+        absent = sum(r["absent"] for r in monthly["records"])
+        incomplete = sum(r["incomplete"] for r in monthly["records"])
+        overtime_hours = round(sum(r["hours"] for r in overtime["records"]), 1)
+
+        result_months.append({
+            "month": m,
+            "year": y,
+            "label": f"{m:02d}/{y}",
+            "on_time": on_time,
+            "late": late,
+            "absent": absent,
+            "incomplete": incomplete,
+            "overtime_hours": overtime_hours,
+        })
+    return {"months": result_months}

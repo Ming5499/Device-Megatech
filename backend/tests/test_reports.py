@@ -292,3 +292,76 @@ async def test_export_route_requires_director_or_hr_role(client, db_session):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_trend_returns_months_oldest_to_newest_with_correct_totals(db_session):
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee(db_session, shift_id)
+
+    await _insert_record(
+        db_session, emp_id, shift_id, date(2026, 6, 5), "on_time",
+        check_in=datetime(2026, 6, 5, 1, 0, tzinfo=timezone.utc), check_out=datetime(2026, 6, 5, 10, 0, tzinfo=timezone.utc),
+    )
+    await _insert_record(
+        db_session, emp_id, shift_id, date(2026, 6, 12), "late",
+        check_in=datetime(2026, 6, 12, 2, 0, tzinfo=timezone.utc), check_out=datetime(2026, 6, 12, 10, 0, tzinfo=timezone.utc),
+    )
+    await _insert_record(db_session, emp_id, shift_id, date(2026, 7, 3), "absent")
+
+    result = await report_service.get_report_trend(db_session, months=2, dept_id=None, emp_id=None, today=date(2026, 7, 15))
+
+    assert [m["label"] for m in result["months"]] == ["06/2026", "07/2026"]
+    june, july = result["months"]
+    assert june["on_time"] == 1
+    assert june["late"] == 1
+    assert june["absent"] == 0
+    assert july["absent"] == 1
+    assert july["on_time"] == 0
+
+
+@pytest.mark.asyncio
+async def test_trend_applies_department_filter(db_session):
+    dept_a = await _insert_department(db_session, "Sales")
+    dept_b = await _insert_department(db_session, "IT")
+    shift_id = await _insert_shift(db_session)
+    emp_a = await _insert_employee(db_session, shift_id, department_id=dept_a)
+    emp_b = await _insert_employee(db_session, shift_id, department_id=dept_b)
+
+    await _insert_record(
+        db_session, emp_a, shift_id, date(2026, 7, 5), "on_time",
+        check_in=datetime(2026, 7, 5, 1, 0, tzinfo=timezone.utc), check_out=datetime(2026, 7, 5, 10, 0, tzinfo=timezone.utc),
+    )
+    await _insert_record(
+        db_session, emp_b, shift_id, date(2026, 7, 6), "on_time",
+        check_in=datetime(2026, 7, 6, 1, 0, tzinfo=timezone.utc), check_out=datetime(2026, 7, 6, 10, 0, tzinfo=timezone.utc),
+    )
+
+    result = await report_service.get_report_trend(db_session, months=1, dept_id=dept_a, emp_id=None, today=date(2026, 7, 15))
+
+    assert result["months"][0]["on_time"] == 1
+
+
+@pytest.mark.asyncio
+async def test_trend_returns_zeros_for_month_with_no_data(db_session):
+    shift_id = await _insert_shift(db_session)
+    await _insert_employee(db_session, shift_id)
+
+    result = await report_service.get_report_trend(db_session, months=1, dept_id=None, emp_id=None, today=date(2026, 3, 15))
+
+    month = result["months"][0]
+    assert month["label"] == "03/2026"
+    assert month["on_time"] == 0
+    assert month["late"] == 0
+    assert month["absent"] == 0
+    assert month["incomplete"] == 0
+    assert month["overtime_hours"] == 0
+
+
+@pytest.mark.asyncio
+async def test_trend_employee_role_forbidden(client, db_session):
+    token, _ = await _login_as(client, db_session, "emp-trend@company.com", role="EMPLOYEE")
+
+    response = await client.get("/api/reports/trend", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403
