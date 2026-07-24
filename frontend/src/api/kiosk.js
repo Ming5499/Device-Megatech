@@ -37,3 +37,8 @@ export async function postKioskManualAttendance(payload) {
   const { data } = await kioskApi.post('/api/kiosk/manual-attendance', payload);
   return data.data;
 }
+
+export async function getCompanyInfo() {
+  const { data } = await kioskApi.get('/api/kiosk/company-info');
+  return data.data;
+}

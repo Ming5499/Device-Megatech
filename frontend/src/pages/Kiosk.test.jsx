@@ -8,10 +8,11 @@ vi.mock('../api/kiosk', () => ({
   searchKioskEmployees: vi.fn(),
   postVisitorLog: vi.fn(),
   postKioskManualAttendance: vi.fn(),
+  getCompanyInfo: vi.fn(),
 }));
 
 import {
-  bootstrapKioskSession, getRecentEvents, searchKioskEmployees, postVisitorLog, postKioskManualAttendance,
+  bootstrapKioskSession, getRecentEvents, searchKioskEmployees, postVisitorLog, postKioskManualAttendance, getCompanyInfo,
 } from '../api/kiosk';
 
 describe('Kiosk', () => {
@@ -21,6 +22,7 @@ describe('Kiosk', () => {
     getRecentEvents.mockResolvedValue([
       { employee_name: 'Nguyen Van A', photo_url: null, department: 'IT', check_in_time: '2026-07-23T01:00:00+00:00', status: 'on_time', status_label: 'Đúng giờ', verify_mode: 'face' },
     ]);
+    getCompanyInfo.mockResolvedValue({ name: 'Fuwa Co', logo_url: null });
     window.history.pushState({}, '', '/kiosk');
   });
 
@@ -79,6 +81,33 @@ describe('Kiosk', () => {
 
     await waitFor(() => {
       expect(postKioskManualAttendance).toHaveBeenCalledWith({ employee_id: 'e1', action: 'check_in' });
+    });
+  });
+
+  it('shows the company name and logo from company-info', async () => {
+    getCompanyInfo.mockResolvedValue({ name: 'Fuwa Co', logo_url: '/uploads/logo.png' });
+    render(<Kiosk />);
+    expect(await screen.findByText('Fuwa Co')).toBeInTheDocument();
+    expect(screen.getByAltText('Logo')).toHaveAttribute('src', '/uploads/logo.png');
+  });
+
+  it('falls back to "FUWA AMS" with no logo when company-info fails', async () => {
+    getCompanyInfo.mockRejectedValue(new Error('network error'));
+    render(<Kiosk />);
+    await screen.findByText('Nguyen Van A');
+    expect(screen.getByText('FUWA AMS')).toBeInTheDocument();
+    expect(screen.queryByAltText('Logo')).not.toBeInTheDocument();
+  });
+
+  it('shows a live clock that updates every second', async () => {
+    render(<Kiosk />);
+    await screen.findByText('Nguyen Van A');
+    const initial = screen.getByTestId('kiosk-clock').textContent;
+
+    vi.advanceTimersByTime(1000);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('kiosk-clock').textContent).not.toBe(initial);
     });
   });
 });

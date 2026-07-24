@@ -3,7 +3,7 @@ import Button from '../components/forms/Button';
 import Input from '../components/forms/Input';
 import Modal from '../components/overlays/Modal';
 import {
-  bootstrapKioskSession, getRecentEvents, searchKioskEmployees, postVisitorLog, postKioskManualAttendance,
+  bootstrapKioskSession, getRecentEvents, searchKioskEmployees, postVisitorLog, postKioskManualAttendance, getCompanyInfo,
 } from '../api/kiosk';
 
 function Kiosk() {
@@ -19,6 +19,8 @@ function Kiosk() {
   const [selectedEmp, setSelectedEmp] = useState(null);
   const [manualError, setManualError] = useState('');
   const [manualResult, setManualResult] = useState(null);
+  const [companyInfo, setCompanyInfo] = useState(null);
+  const [now, setNow] = useState(new Date());
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -52,6 +54,16 @@ function Kiosk() {
     const interval = setInterval(loadEvents, 5000);
     return () => clearInterval(interval);
   }, [ready, loadEvents]);
+
+  useEffect(() => {
+    if (!ready) return;
+    getCompanyInfo().then(setCompanyInfo).catch(() => {});
+  }, [ready]);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   async function submitVisitor() {
     setVisitorError('');
@@ -109,7 +121,22 @@ function Kiosk() {
 
   return (
     <div className="min-h-screen bg-surface-app p-8">
-      <div className="text-2xl font-display font-extrabold text-primary mb-6">FUWA AMS — Kiosk</div>
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          {companyInfo?.logo_url && (
+            <img src={companyInfo.logo_url} alt="Logo" className="w-10 h-10 rounded-full object-cover" />
+          )}
+          <div className="text-2xl font-display font-extrabold text-primary">
+            {companyInfo?.name || 'FUWA AMS'}
+          </div>
+        </div>
+        <div className="text-right" data-testid="kiosk-clock">
+          <div className="text-lg font-semibold text-ink-600">{now.toLocaleTimeString('vi-VN')}</div>
+          <div className="text-xs text-ink-400 capitalize">
+            {now.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}
+          </div>
+        </div>
+      </div>
 
       <div className="flex gap-4 mb-8">
         <Button variant="primary" size="lg" onClick={() => setVisitorOpen(true)}>Đăng ký khách</Button>
