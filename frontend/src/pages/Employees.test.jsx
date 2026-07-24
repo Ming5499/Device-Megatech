@@ -76,8 +76,7 @@ describe('Employees', () => {
 
     fireEvent.click(screen.getByText('Sửa'));
     const file = new File(['fake'], 'photo.jpg', { type: 'image/jpeg' });
-    const inputs = document.querySelectorAll('input[type="file"]');
-    const input = inputs[1];  // Photo upload input is the second file input
+    const input = screen.getByLabelText('Đổi ảnh đại diện');
     fireEvent.change(input, { target: { files: [file] } });
 
     await waitFor(() => {
