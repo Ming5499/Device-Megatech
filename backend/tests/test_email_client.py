@@ -44,9 +44,10 @@ def test_send_email_succeeds_and_sends_correct_message(monkeypatch):
     sent = []
 
     class FakeSMTP:
-        def __init__(self, host, port):
+        def __init__(self, host, port, timeout=None):
             assert host == "smtp.example.com"
             assert port == 587
+            assert timeout == 10
 
         def __enter__(self):
             return self
