@@ -14,11 +14,15 @@ vi.mock('../api/employees', () => ({
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/shifts', () => ({ getShifts: vi.fn() }));
 vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
+vi.mock('../api/attendance', () => ({ getCalendar: vi.fn() }));
+vi.mock('../api/reports', () => ({ getMonthlyReport: vi.fn() }));
 
 import { getEmployees, createEmployee, uploadEmployeePhoto } from '../api/employees';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getOffices } from '../api/offices';
+import { getCalendar } from '../api/attendance';
+import { getMonthlyReport } from '../api/reports';
 
 describe('Employees', () => {
   beforeEach(() => {
@@ -77,5 +81,65 @@ describe('Employees', () => {
     await waitFor(() => {
       expect(uploadEmployeePhoto).toHaveBeenCalledWith('e1', file);
     });
+  });
+
+  it('opens the profile modal and loads calendar + monthly stats when clicking an employee name', async () => {
+    getCalendar.mockResolvedValue({
+      month: 7,
+      year: 2026,
+      working_days: [1, 2, 3, 4, 5],
+      employees: [
+        {
+          id: 'e1', full_name: 'Nguyen Van A', department: 'IT', shift: 'Ca sáng',
+          calendar: { '2026-07-01': { id: 'r1', status: 'on_time' } },
+        },
+      ],
+    });
+    getMonthlyReport.mockResolvedValue({
+      period: '01/07/2026 - 31/07/2026',
+      records: [
+        {
+          employee: { id: 'e1', full_name: 'Nguyen Van A' }, department: 'IT', shift: 'Ca sáng',
+          on_time: 19, late: 2, absent: 1, incomplete: 0, total_working_days: 23,
+        },
+      ],
+    });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByText('Nguyen Van A'));
+
+    await waitFor(() => {
+      expect(getCalendar).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), { emp_id: 'e1' });
+      expect(getMonthlyReport).toHaveBeenCalledWith(expect.objectContaining({ emp_id: 'e1' }));
+    });
+    expect(await screen.findByText('20')).toBeInTheDocument();
+  });
+
+  it('shows a fallback message when the employee has no attendance data this month', async () => {
+    getCalendar.mockResolvedValue({ month: 7, year: 2026, working_days: [], employees: [] });
+    getMonthlyReport.mockResolvedValue({ period: '01/07/2026 - 31/07/2026', records: [] });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByText('Nguyen Van A'));
+
+    expect(await screen.findByText('Chưa có dữ liệu chấm công tháng này')).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có thống kê (nhân viên chưa được gán ca)')).toBeInTheDocument();
+  });
+
+  it('refetches calendar and report data when navigating to a different month', async () => {
+    getCalendar.mockResolvedValue({ month: 7, year: 2026, working_days: [], employees: [] });
+    getMonthlyReport.mockResolvedValue({ period: '01/07/2026 - 31/07/2026', records: [] });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByText('Nguyen Van A'));
+    await waitFor(() => expect(getCalendar).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '‹' }));
+
+    await waitFor(() => expect(getCalendar).toHaveBeenCalledTimes(2));
+    expect(getMonthlyReport).toHaveBeenCalledTimes(2);
   });
 });

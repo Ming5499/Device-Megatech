@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Input from '../components/forms/Input';
 import Select from '../components/forms/Select';
 import Checkbox from '../components/forms/Checkbox';
@@ -11,6 +11,9 @@ import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useOffices } from '../hooks/useOffices';
 import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto } from '../api/employees';
+import { getCalendar } from '../api/attendance';
+import { getMonthlyReport } from '../api/reports';
+import { STATUS_META } from '../lib/statusMeta';
 import { useAuthStore } from '../store/authStore';
 
 const ROLE_TONE = { DIRECTOR: 'info', HR: 'warning', EMPLOYEE: 'neutral', GUARD: 'neutral' };
@@ -43,6 +46,12 @@ function Employees() {
   const [resetMessage, setResetMessage] = useState('');
   const [actionError, setActionError] = useState('');
   const [photoError, setPhotoError] = useState('');
+  const [profileEmp, setProfileEmp] = useState(null);
+  const [profileMonth, setProfileMonth] = useState(new Date().getMonth() + 1);
+  const [profileYear, setProfileYear] = useState(new Date().getFullYear());
+  const [profileCalendar, setProfileCalendar] = useState(null);
+  const [profileReport, setProfileReport] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   function openCreate() {
     setEditingId(null);
@@ -139,6 +148,42 @@ function Employees() {
     }
   }
 
+  function openProfile(emp) {
+    const now = new Date();
+    setProfileEmp(emp);
+    setProfileMonth(now.getMonth() + 1);
+    setProfileYear(now.getFullYear());
+  }
+
+  function closeProfile() {
+    setProfileEmp(null);
+    setProfileCalendar(null);
+    setProfileReport(null);
+  }
+
+  function shiftProfileMonth(delta) {
+    let m = profileMonth + delta;
+    let y = profileYear;
+    if (m < 1) { m = 12; y -= 1; }
+    if (m > 12) { m = 1; y += 1; }
+    setProfileMonth(m);
+    setProfileYear(y);
+  }
+
+  useEffect(() => {
+    if (!profileEmp) return;
+    setProfileLoading(true);
+    Promise.all([
+      getCalendar(profileMonth, profileYear, { emp_id: profileEmp.id }),
+      getMonthlyReport({ month: profileMonth, year: profileYear, emp_id: profileEmp.id }),
+    ])
+      .then(([calendar, report]) => {
+        setProfileCalendar(calendar);
+        setProfileReport(report);
+      })
+      .finally(() => setProfileLoading(false));
+  }, [profileEmp, profileMonth, profileYear]);
+
   return (
     <div>
       <div className="flex justify-between items-center mb-5">
@@ -182,7 +227,15 @@ function Employees() {
                 : <div className="w-8 h-8 rounded-full bg-surface-sunken" />
             ),
           },
-          { key: 'full_name', label: 'Họ tên', render: (e) => <span className="font-semibold">{e.full_name}</span> },
+          {
+            key: 'full_name',
+            label: 'Họ tên',
+            render: (e) => (
+              <span className="font-semibold text-primary cursor-pointer" onClick={() => openProfile(e)}>
+                {e.full_name}
+              </span>
+            ),
+          },
           { key: 'department', label: 'Phòng ban', render: (e) => e.department?.name || '—' },
           { key: 'shift', label: 'Ca', render: (e) => e.shift?.name || '—' },
           { key: 'job_title', label: 'Chức danh', render: (e) => e.job_title || '—' },
@@ -272,6 +325,76 @@ function Employees() {
         </div>
         {saveError && <div className="text-[13px] text-danger mt-3">{saveError}</div>}
         {photoError && <div className="text-[13px] text-danger mt-2">{photoError}</div>}
+      </Modal>
+
+      <Modal
+        open={!!profileEmp}
+        title={profileEmp?.full_name || ''}
+        onClose={closeProfile}
+        footer={<Button variant="secondary" onClick={closeProfile}>Đóng</Button>}
+      >
+        {profileEmp && (
+          <div className="min-w-[420px]">
+            <div className="flex items-center justify-between mb-4">
+              <button type="button" onClick={() => shiftProfileMonth(-1)} className="w-[30px] h-[30px] rounded-lg border border-line flex items-center justify-center bg-white">‹</button>
+              <div className="font-bold text-sm">{String(profileMonth).padStart(2, '0')}/{profileYear}</div>
+              <button type="button" onClick={() => shiftProfileMonth(1)} className="w-[30px] h-[30px] rounded-lg border border-line flex items-center justify-center bg-white">›</button>
+            </div>
+
+            {profileLoading && <div className="text-sm text-ink-400 mb-4">Đang tải...</div>}
+
+            {!profileLoading && profileCalendar && (
+              profileCalendar.employees.length === 0 ? (
+                <div className="text-sm text-ink-400 mb-4">Chưa có dữ liệu chấm công tháng này</div>
+              ) : (
+                <div className="flex gap-1 flex-wrap mb-4">
+                  {Array.from({ length: new Date(profileYear, profileMonth, 0).getDate() }, (_, i) => i + 1).map((d) => {
+                    const dateKey = `${profileYear}-${String(profileMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    const cell = profileCalendar.employees[0].calendar[dateKey];
+                    const meta = cell ? STATUS_META[cell.status] : null;
+                    return (
+                      <div key={d} className="flex flex-col items-center gap-0.5">
+                        <span className="text-[10px] text-ink-400">{d}</span>
+                        <span className={`inline-flex w-6 h-5 rounded-[5px] items-center justify-center text-[10.5px] font-bold ${meta ? meta.className : 'bg-surface-sunken text-ink-400'}`}>
+                          {meta ? meta.code : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            )}
+
+            {!profileLoading && profileReport && (
+              profileReport.records.length === 0 ? (
+                <div className="text-sm text-ink-400">Chưa có thống kê (nhân viên chưa được gán ca)</div>
+              ) : (
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <span className="text-ink-400 text-xs">Đúng giờ</span>
+                    <div className="font-bold text-lg">{profileReport.records[0].on_time}</div>
+                  </div>
+                  <div>
+                    <span className="text-ink-400 text-xs">Muộn</span>
+                    <div className="font-bold text-lg">{profileReport.records[0].late}</div>
+                  </div>
+                  <div>
+                    <span className="text-ink-400 text-xs">Vắng</span>
+                    <div className="font-bold text-lg">{profileReport.records[0].absent}</div>
+                  </div>
+                  <div>
+                    <span className="text-ink-400 text-xs">Chưa hoàn tất</span>
+                    <div className="font-bold text-lg">{profileReport.records[0].incomplete}</div>
+                  </div>
+                  <div>
+                    <span className="text-ink-400 text-xs">Tổng ngày công</span>
+                    <div className="font-bold text-lg">{profileReport.records[0].total_working_days}</div>
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   );
