@@ -10,6 +10,7 @@ vi.mock('../api/employees', () => ({
   deleteEmployee: vi.fn(),
   resetEmployeePassword: vi.fn(),
   uploadEmployeePhoto: vi.fn(),
+  importEmployees: vi.fn(),
 }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/shifts', () => ({ getShifts: vi.fn() }));
@@ -17,7 +18,7 @@ vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
 vi.mock('../api/attendance', () => ({ getCalendar: vi.fn() }));
 vi.mock('../api/reports', () => ({ getMonthlyReport: vi.fn() }));
 
-import { getEmployees, createEmployee, uploadEmployeePhoto } from '../api/employees';
+import { getEmployees, createEmployee, uploadEmployeePhoto, importEmployees } from '../api/employees';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getOffices } from '../api/offices';
@@ -75,7 +76,8 @@ describe('Employees', () => {
 
     fireEvent.click(screen.getByText('Sửa'));
     const file = new File(['fake'], 'photo.jpg', { type: 'image/jpeg' });
-    const input = document.querySelector('input[type="file"]');
+    const inputs = document.querySelectorAll('input[type="file"]');
+    const input = inputs[1];  // Photo upload input is the second file input
     fireEvent.change(input, { target: { files: [file] } });
 
     await waitFor(() => {
@@ -144,5 +146,38 @@ describe('Employees', () => {
 
     await waitFor(() => expect(getCalendar).toHaveBeenCalledTimes(2));
     expect(getMonthlyReport).toHaveBeenCalledTimes(2);
+  });
+
+  it('imports employees from an Excel file and shows the result summary', async () => {
+    importEmployees.mockResolvedValue({
+      created: [{ row: 2, employee_id: 'new1', email: 'new1@company.com', temp_password: 'Xk9#mQ2p1234' }],
+      errors: [{ row: 3, message: "Phòng ban 'Sales' không tồn tại" }],
+    });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    const file = new File(['fake xlsx content'], 'employees.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const input = screen.getByLabelText('Import Excel');
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(importEmployees).toHaveBeenCalledWith(file);
+    });
+    expect(await screen.findByText(/Đã tạo thành công/)).toBeInTheDocument();
+    expect(screen.getByText(/Phòng ban 'Sales' không tồn tại/)).toBeInTheDocument();
+  });
+
+  it('shows an error message when the import request fails', async () => {
+    importEmployees.mockRejectedValue({ response: { data: { error: { message: 'File không hợp lệ' } } } });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    const file = new File(['not excel'], 'notes.txt', { type: 'text/plain' });
+    const input = screen.getByLabelText('Import Excel');
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(await screen.findByText('File không hợp lệ')).toBeInTheDocument();
   });
 });

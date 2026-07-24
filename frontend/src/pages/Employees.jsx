@@ -10,7 +10,7 @@ import { useEmployees } from '../hooks/useEmployees';
 import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useOffices } from '../hooks/useOffices';
-import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto } from '../api/employees';
+import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto, importEmployees } from '../api/employees';
 import { getCalendar } from '../api/attendance';
 import { getMonthlyReport } from '../api/reports';
 import { STATUS_META } from '../lib/statusMeta';
@@ -46,6 +46,8 @@ function Employees() {
   const [resetMessage, setResetMessage] = useState('');
   const [actionError, setActionError] = useState('');
   const [photoError, setPhotoError] = useState('');
+  const [importResult, setImportResult] = useState(null);
+  const [importError, setImportError] = useState('');
   const [profileEmp, setProfileEmp] = useState(null);
   const [profileMonth, setProfileMonth] = useState(new Date().getMonth() + 1);
   const [profileYear, setProfileYear] = useState(new Date().getFullYear());
@@ -148,6 +150,22 @@ function Employees() {
     }
   }
 
+  async function handleImportEmployees(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    setImportError('');
+    setImportResult(null);
+    try {
+      const result = await importEmployees(file);
+      setImportResult(result);
+      refetch();
+    } catch (err) {
+      setImportError(err.response?.data?.error?.message || 'Không import được file');
+    } finally {
+      e.target.value = '';
+    }
+  }
+
   function openProfile(emp) {
     const now = new Date();
     setProfileEmp(emp);
@@ -186,9 +204,18 @@ function Employees() {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-5">
+      <div className="flex justify-between items-center mb-1">
         <div className="text-[22px] font-extrabold font-display">Nhân viên</div>
-        <Button variant="primary" onClick={openCreate}>+ Thêm nhân viên</Button>
+        <div className="flex items-center gap-3">
+          <label className="px-4 py-2 bg-surface-sunken text-ink-600 rounded-lg text-sm font-semibold cursor-pointer">
+            Import Excel
+            <input type="file" accept=".xlsx" aria-label="Import Excel" onChange={handleImportEmployees} className="hidden" />
+          </label>
+          <Button variant="primary" onClick={openCreate}>+ Thêm nhân viên</Button>
+        </div>
+      </div>
+      <div className="text-[11.5px] text-ink-400 mb-4">
+        Cột file Excel: Họ tên, Email, Vai trò, Chức danh, Phòng ban, Ca làm, Cơ sở, Mã nhân viên (Device ID), Cho phép remote
       </div>
 
       <div className="bg-white border border-line rounded-xl p-5 mb-4">
@@ -212,6 +239,7 @@ function Employees() {
 
       {error && <div className="text-sm text-danger mb-2">{error}</div>}
       {actionError && <div className="text-sm text-danger mb-2">{actionError}</div>}
+      {importError && <div className="text-sm text-danger mb-2">{importError}</div>}
       {resetMessage && <div className="text-sm text-primary mb-2">{resetMessage}</div>}
 
       <Table
@@ -392,6 +420,31 @@ function Employees() {
                   </div>
                 </div>
               )
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={!!importResult}
+        title="Kết quả import"
+        onClose={() => setImportResult(null)}
+        footer={<Button variant="secondary" onClick={() => setImportResult(null)}>Đóng</Button>}
+      >
+        {importResult && (
+          <div className="min-w-[420px]">
+            <div className="text-[13.5px] mb-3">
+              Đã tạo thành công <strong>{importResult.created.length}</strong> nhân viên.
+            </div>
+            {importResult.errors.length > 0 && (
+              <div>
+                <div className="text-[13px] font-semibold text-danger mb-2">{importResult.errors.length} dòng lỗi:</div>
+                <ul className="text-[13px] text-danger flex flex-col gap-1">
+                  {importResult.errors.map((err) => (
+                    <li key={err.row}>Dòng {err.row}: {err.message}</li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
         )}

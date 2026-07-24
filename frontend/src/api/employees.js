@@ -31,3 +31,10 @@ export async function uploadEmployeePhoto(id, file) {
   const { data } = await api.post(`/api/employees/${id}/photo`, formData);
   return data.data;
 }
+
+export async function importEmployees(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const { data } = await api.post('/api/employees/import', formData);
+  return data.data;
+}
