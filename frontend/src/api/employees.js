@@ -24,3 +24,10 @@ export async function resetEmployeePassword(id) {
   const { data } = await api.post(`/api/employees/${id}/reset-password`);
   return data.data;
 }
+
+export async function uploadEmployeePhoto(id, file) {
+  const formData = new FormData();
+  formData.append('photo', file);
+  const { data } = await api.post(`/api/employees/${id}/photo`, formData);
+  return data.data;
+}

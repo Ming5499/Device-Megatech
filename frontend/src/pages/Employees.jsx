@@ -10,7 +10,7 @@ import { useEmployees } from '../hooks/useEmployees';
 import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useOffices } from '../hooks/useOffices';
-import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword } from '../api/employees';
+import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto } from '../api/employees';
 import { useAuthStore } from '../store/authStore';
 
 const ROLE_TONE = { DIRECTOR: 'info', HR: 'warning', EMPLOYEE: 'neutral', GUARD: 'neutral' };
@@ -42,6 +42,7 @@ function Employees() {
   const [saveError, setSaveError] = useState('');
   const [resetMessage, setResetMessage] = useState('');
   const [actionError, setActionError] = useState('');
+  const [photoError, setPhotoError] = useState('');
 
   function openCreate() {
     setEditingId(null);
@@ -63,6 +64,7 @@ function Employees() {
       shift_id: emp.shift?.id || '',
       device_user_id: emp.device_user_id || '',
       allow_remote: emp.allow_remote,
+      photo_url: emp.photo_url || '',
     });
     setSaveError('');
     setOpen(true);
@@ -122,6 +124,19 @@ function Employees() {
     }
   }
 
+  async function handlePhotoUpload(e) {
+    const file = e.target.files[0];
+    if (!file || !editingId) return;
+    setPhotoError('');
+    try {
+      const result = await uploadEmployeePhoto(editingId, file);
+      setForm((f) => ({ ...f, photo_url: result.photo_url }));
+      refetch();
+    } catch (err) {
+      setPhotoError(err.response?.data?.error?.message || 'Không tải lên được ảnh');
+    }
+  }
+
   return (
     <div>
       <div className="flex justify-between items-center mb-5">
@@ -155,6 +170,16 @@ function Employees() {
       <Table
         rowKey="id"
         columns={[
+          {
+            key: 'photo',
+            label: '',
+            width: '48px',
+            render: (e) => (
+              e.photo_url
+                ? <img src={e.photo_url} alt="" className="w-8 h-8 rounded-full object-cover" />
+                : <div className="w-8 h-8 rounded-full bg-surface-sunken" />
+            ),
+          },
           { key: 'full_name', label: 'Họ tên', render: (e) => <span className="font-semibold">{e.full_name}</span> },
           { key: 'department', label: 'Phòng ban', render: (e) => e.department?.name || '—' },
           { key: 'shift', label: 'Ca', render: (e) => e.shift?.name || '—' },
@@ -191,6 +216,19 @@ function Employees() {
       >
         <div className="grid grid-cols-2 gap-3.5 min-w-[420px]">
           <Input label="Họ tên" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+          {editingId && (
+            <div className="col-span-2 flex items-center gap-3">
+              {form.photo_url ? (
+                <img src={form.photo_url} alt="" className="w-12 h-12 rounded-full object-cover border border-line" />
+              ) : (
+                <div className="w-12 h-12 rounded-full bg-surface-sunken" />
+              )}
+              <label className="text-[13px] font-semibold text-primary cursor-pointer">
+                Đổi ảnh đại diện
+                <input type="file" accept="image/jpeg,image/png" onChange={handlePhotoUpload} className="hidden" />
+              </label>
+            </div>
+          )}
           {!editingId && (
             <>
               <Input label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -231,6 +269,7 @@ function Employees() {
           <Checkbox label="Cho phép chấm công remote" checked={form.allow_remote} onChange={(e) => setForm({ ...form, allow_remote: e.target.checked })} />
         </div>
         {saveError && <div className="text-[13px] text-danger mt-3">{saveError}</div>}
+        {photoError && <div className="text-[13px] text-danger mt-2">{photoError}</div>}
       </Modal>
     </div>
   );

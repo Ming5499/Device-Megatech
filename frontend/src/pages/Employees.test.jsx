@@ -9,12 +9,13 @@ vi.mock('../api/employees', () => ({
   updateEmployee: vi.fn(),
   deleteEmployee: vi.fn(),
   resetEmployeePassword: vi.fn(),
+  uploadEmployeePhoto: vi.fn(),
 }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/shifts', () => ({ getShifts: vi.fn() }));
 vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
 
-import { getEmployees, createEmployee } from '../api/employees';
+import { getEmployees, createEmployee, uploadEmployeePhoto } from '../api/employees';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getOffices } from '../api/offices';
@@ -60,6 +61,21 @@ describe('Employees', () => {
       expect(createEmployee).toHaveBeenCalledWith(
         expect.objectContaining({ full_name: 'Tran Thi B', email: 'b@c.com', password: 'secret123', role: 'EMPLOYEE' })
       );
+    });
+  });
+
+  it('uploads a photo for an existing employee from the edit modal', async () => {
+    uploadEmployeePhoto.mockResolvedValue({ photo_url: '/uploads/photos/abc.jpg' });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByText('Sửa'));
+    const file = new File(['fake'], 'photo.jpg', { type: 'image/jpeg' });
+    const input = document.querySelector('input[type="file"]');
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(uploadEmployeePhoto).toHaveBeenCalledWith('e1', file);
     });
   });
 });
