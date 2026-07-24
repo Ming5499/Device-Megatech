@@ -363,6 +363,30 @@ async def test_get_detail_location_office_is_null_when_employee_has_no_office(cl
 
 
 @pytest.mark.asyncio
+async def test_get_detail_location_office_is_null_when_office_has_no_coordinates(client, db_session):
+    token, _ = await _login_as(client, db_session, "director-gps5@company.com")
+    shift_id = await _insert_shift(db_session)
+    office_id = await _insert_office(db_session, latitude=None, longitude=None, gps_radius_meters=None)
+    emp_id, _ = await _insert_remote_employee(db_session, shift_id, office_id, full_name="No Coords Remote")
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type, check_in_lat, check_in_lng) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'remote', 16.05, 108.20) RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": date.today(), "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+
+    response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    location = response.json()["data"]["location"]
+    assert location["check_in_lat"] == pytest.approx(16.05)
+    assert location["office"] is None
+
+
+@pytest.mark.asyncio
 async def test_get_detail_location_radius_falls_back_to_company_default(client, db_session):
     await _insert_company(db_session, gps_radius_meters=150)
     shift_id = await _insert_shift(db_session)

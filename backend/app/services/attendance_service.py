@@ -210,7 +210,7 @@ async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: 
         office_info = None
         if employee.office_id is not None:
             office = await db.get(Office, employee.office_id)
-            if office is not None and office.latitude is not None:
+            if office is not None and office.latitude is not None and office.longitude is not None:
                 company = (await db.execute(select(Company).limit(1))).scalar_one()
                 office_info = {
                     "name": office.name,
