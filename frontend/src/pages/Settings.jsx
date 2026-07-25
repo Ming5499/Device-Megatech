@@ -103,7 +103,7 @@ function Settings() {
         </div>
         {logoError && <div className="text-[13px] text-danger mb-3">{logoError}</div>}
 
-        <div className="grid grid-cols-2 gap-3.5 mb-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-3.5">
           <Input label="Tên công ty" value={form.company_name} onChange={(e) => setForm({ ...form, company_name: e.target.value })} disabled={!canEdit} />
           <Input label="Địa chỉ" value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} disabled={!canEdit} />
           <Input label="Bán kính GPS (m)" type="number" value={form.gps_radius_meters} onChange={(e) => setForm({ ...form, gps_radius_meters: Number(e.target.value) })} disabled={!canEdit} />
