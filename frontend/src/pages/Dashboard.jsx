@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react';
 import KpiCard from '../components/data-display/KpiCard';
 import Badge from '../components/feedback/Badge';
 import { useDashboardSummary } from '../hooks/useDashboardSummary';
@@ -22,19 +23,20 @@ function Dashboard() {
       </div>
 
       {data.stats.late_no_checkin > 0 && (
-        <div className="bg-warning-tint text-[#8A6D1A] rounded-xl px-4 py-3 mb-6 text-[13.5px] font-semibold">
-          ⚠ {data.stats.late_no_checkin} nhân viên chưa chấm công quá 30 phút vào ca
+        <div className="bg-warning-tint text-[#8A6D1A] rounded-xl px-4 py-3 mb-6 text-[13.5px] font-semibold flex items-center gap-2">
+          <AlertTriangle size={16} className="shrink-0" />
+          {data.stats.late_no_checkin} nhân viên chưa chấm công quá 30 phút vào ca
         </div>
       )}
 
-      <div className="grid grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <KpiCard label="Tổng nhân viên" value={data.stats.total_employees} colorClassName="text-primary" />
         <KpiCard label="Đúng giờ hôm nay" value={data.stats.on_time} colorClassName="text-success" />
         <KpiCard label="Đi muộn hôm nay" value={data.stats.late} colorClassName="text-secondary" />
         <KpiCard label="Làm remote hôm nay" value={data.stats.remote} colorClassName="text-ink-600" />
       </div>
 
-      <div className="grid grid-cols-[1.4fr_1fr] gap-4 mb-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-4 mb-4 items-start">
         <div className="bg-white border border-line rounded-xl p-5 shadow-sm">
           <div className="text-[15.5px] font-bold font-display mb-3.5">Chấm công hôm nay</div>
           {data.recent_checkins.length === 0 && <div className="text-[13px] text-ink-400">Chưa có ai chấm công hôm nay</div>}
@@ -80,7 +82,7 @@ function Dashboard() {
 
       <div className="bg-white border border-line rounded-xl p-5 shadow-sm">
         <div className="text-[15.5px] font-bold font-display mb-3.5">Ca làm đang áp dụng</div>
-        <div className="grid grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {data.shifts_today.map((s) => (
             <div key={s.name} className="border border-surface-sunken rounded-lg p-3.5">
               <div className="font-bold text-sm">{s.name}</div>
