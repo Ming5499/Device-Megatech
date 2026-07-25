@@ -300,7 +300,7 @@ function Employees() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Input label="Họ tên" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
           {editingId && (
-            <div className="col-span-2 flex items-center gap-3">
+            <div className="sm:col-span-2 flex items-center gap-3">
               {form.photo_url ? (
                 <img src={form.photo_url} alt="" className="w-12 h-12 rounded-full object-cover border border-line" />
               ) : (
