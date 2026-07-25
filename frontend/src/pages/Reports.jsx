@@ -10,7 +10,7 @@ import { useEmployees } from '../hooks/useEmployees';
 import { useMonthlyReport } from '../hooks/useMonthlyReport';
 import { useOvertimeReport } from '../hooks/useOvertimeReport';
 import { exportMonthlyReport } from '../api/reports';
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LabelList } from 'recharts';
 import { useReportTrend } from '../hooks/useReportTrend';
 
 const SUMMARY_COLUMNS = [
@@ -144,7 +144,7 @@ function Reports() {
             {customRange ? 'Dùng tháng/năm' : 'Kỳ tùy chỉnh'}
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Select label="Phòng ban" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} options={[{ value: 'all', label: 'Tất cả' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]} />
           <Select label="Nhân viên" value={empFilter} onChange={(e) => setEmpFilter(e.target.value)} options={[{ value: 'all', label: 'Tất cả' }, ...employees.map((e) => ({ value: e.id, label: e.full_name }))]} />
         </div>
@@ -158,7 +158,7 @@ function Reports() {
       )}
 
       {tab === 'department' && (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {byDepartment.map((d) => (
             <Card key={d.department}>
               <div className="font-bold text-[15px]">{d.department}</div>
@@ -185,29 +185,33 @@ function Reports() {
         <div className="flex flex-col gap-4">
           <div className="bg-white border border-line rounded-xl p-5 overflow-x-auto">
             <div className="text-[15.5px] font-bold font-display mb-3.5">Đúng giờ / Muộn / Vắng theo tháng</div>
-            <BarChart width={720} height={300} data={trend.months}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="on_time" name="Đúng giờ" fill="#43A047" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="late" name="Muộn" fill="#FBC02D" radius={[4, 4, 0, 0]}>
-                <LabelList dataKey="late" position="top" fill="#1A2226" fontSize={11} />
-              </Bar>
-              <Bar dataKey="absent" name="Vắng" fill="#E53935" radius={[4, 4, 0, 0]} />
-            </BarChart>
+            <ResponsiveContainer width="100%" height={300} minWidth={280}>
+              <BarChart data={trend.months}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="on_time" name="Đúng giờ" fill="#43A047" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="late" name="Muộn" fill="#FBC02D" radius={[4, 4, 0, 0]}>
+                  <LabelList dataKey="late" position="top" fill="#1A2226" fontSize={11} />
+                </Bar>
+                <Bar dataKey="absent" name="Vắng" fill="#E53935" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
 
           <div className="bg-white border border-line rounded-xl p-5 overflow-x-auto">
             <div className="text-[15.5px] font-bold font-display mb-3.5">Giờ tăng ca theo tháng</div>
-            <LineChart width={720} height={300} data={trend.months}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="overtime_hours" name="Giờ OT" stroke="#2E7D32" strokeWidth={2} dot={{ r: 4 }} />
-            </LineChart>
+            <ResponsiveContainer width="100%" height={300} minWidth={280}>
+              <LineChart data={trend.months}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Line type="monotone" dataKey="overtime_hours" name="Giờ OT" stroke="#2E7D32" strokeWidth={2} dot={{ r: 4 }} />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
 
           <div className="bg-white border border-line rounded-xl overflow-x-auto">
