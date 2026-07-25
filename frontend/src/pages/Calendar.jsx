@@ -85,7 +85,7 @@ function Calendar() {
 
       <div className="bg-white border border-line rounded-xl p-5 mb-3.5">
         <div className="text-[12.5px] font-bold text-ink-400 mb-2.5">BỘ LỌC</div>
-        <div className="grid grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <Select label="Phòng ban" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} options={[{ value: 'all', label: 'Tất cả' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]} />
           <Select label="Ca làm" value={shiftFilter} onChange={(e) => setShiftFilter(e.target.value)} options={[{ value: 'all', label: 'Tất cả' }, ...shifts.map((s) => ({ value: s.id, label: s.name }))]} />
           <Select label="Nhân viên" value={empFilter} onChange={(e) => setEmpFilter(e.target.value)} options={[{ value: 'all', label: 'Tất cả' }, ...employees.map((e) => ({ value: e.id, label: e.full_name }))]} />
