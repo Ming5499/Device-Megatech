@@ -111,7 +111,7 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
           </>
         }
       >
-        <div className="grid grid-cols-2 gap-3.5 min-w-[420px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Input label="Tên thiết bị" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Input label="Serial number" value={form.serial_number} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} />
           <Select label="Cơ sở" value={form.office_id} onChange={(e) => setForm({ ...form, office_id: e.target.value })} options={[{ value: '', label: '—' }, ...offices.map((o) => ({ value: o.id, label: o.name }))]} />
@@ -124,7 +124,7 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
         <Button variant="secondary" onClick={() => setKioskResult(null)}>Đóng</Button>
       }>
         {kioskResult && (
-          <div className="flex flex-col gap-2 min-w-[420px]">
+          <div className="flex flex-col gap-2">
             <div className="text-[13px] text-ink-400">Setup URL (mở trên trình duyệt màn hình kiosk):</div>
             <div className="text-[13px] font-mono break-all">{kioskResult.setup_url}</div>
           </div>
