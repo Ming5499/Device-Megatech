@@ -104,7 +104,7 @@ function AttendanceDaily() {
 
       <div className="bg-white border border-line rounded-xl p-5 mb-4">
         <div className="text-[12.5px] font-bold text-ink-400 mb-2.5">BỘ LỌC</div>
-        <div className="grid grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <label className="flex flex-col gap-1.5">
             <span className="text-[12.5px] font-semibold text-ink-400">Ngày</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="px-3 py-2.5 rounded-lg border border-line text-[13.5px]" />
@@ -155,7 +155,7 @@ function AttendanceDaily() {
           </>
         }
       >
-        <div className="grid grid-cols-2 gap-3.5 min-w-[420px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Select label="Nhân viên" value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })} options={[{ value: '', label: '—' }, ...employees.map((e) => ({ value: e.id, label: e.full_name }))]} />
           <Select label="Ca làm" value={form.shift_id} onChange={(e) => setForm({ ...form, shift_id: e.target.value })} options={[{ value: '', label: '—' }, ...shifts.map((s) => ({ value: s.id, label: s.name }))]} />
           <label className="flex flex-col gap-1.5">
