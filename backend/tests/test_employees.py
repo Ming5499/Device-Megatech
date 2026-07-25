@@ -447,6 +447,24 @@ async def test_enroll_biometric_rejects_unknown_device(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_enroll_biometric_unknown_device_wins_over_missing_device_user_id(client, db_session):
+    # Employee has NO device_user_id AND the device_id doesn't exist -- device-not-found
+    # must win (404), proving get_device_or_404 runs before the PIN check inside
+    # start_biometric_enrollment, not the other way around.
+    token = await _login_as(client, db_session, "hr-enroll6@company.com")
+    emp_id = await _insert_employee(db_session, "target-enroll6@company.com")
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/enroll-biometric",
+        json={"device_id": str(uuid.uuid4()), "biometric_type": "fingerprint"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_get_employee_includes_biometric_enrollment_fields(client, db_session):
     token = await _login_as(client, db_session, "hr-enroll5@company.com")
     emp_id = await _insert_employee(db_session, "target-enroll5@company.com")
