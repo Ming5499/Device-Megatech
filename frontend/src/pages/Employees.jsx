@@ -10,7 +10,8 @@ import { useEmployees } from '../hooks/useEmployees';
 import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useOffices } from '../hooks/useOffices';
-import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto, importEmployees } from '../api/employees';
+import { useDevices } from '../hooks/useDevices';
+import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto, importEmployees, enrollBiometric } from '../api/employees';
 import { getCalendar } from '../api/attendance';
 import { getMonthlyReport } from '../api/reports';
 import { STATUS_META } from '../lib/statusMeta';
@@ -38,6 +39,7 @@ function Employees() {
   const { departments } = useDepartments();
   const { shifts } = useShifts();
   const { offices } = useOffices();
+  const { devices } = useDevices();
 
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -54,6 +56,11 @@ function Employees() {
   const [profileCalendar, setProfileCalendar] = useState(null);
   const [profileReport, setProfileReport] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [enrollEmp, setEnrollEmp] = useState(null);
+  const [enrollType, setEnrollType] = useState('fingerprint');
+  const [enrollDeviceId, setEnrollDeviceId] = useState('');
+  const [enrollError, setEnrollError] = useState('');
+  const [enrollMessage, setEnrollMessage] = useState('');
 
   function openCreate() {
     setEditingId(null);
@@ -181,6 +188,28 @@ function Employees() {
     setProfileReport(null);
   }
 
+  function openEnroll(emp) {
+    setEnrollEmp(emp);
+    setEnrollType('fingerprint');
+    setEnrollDeviceId('');
+    setEnrollError('');
+    setEnrollMessage('');
+  }
+
+  function closeEnroll() {
+    setEnrollEmp(null);
+  }
+
+  async function submitEnroll() {
+    setEnrollError('');
+    try {
+      const result = await enrollBiometric(enrollEmp.id, { device_id: enrollDeviceId, biometric_type: enrollType });
+      setEnrollMessage(result.message);
+    } catch (err) {
+      setEnrollError(err.response?.data?.error?.message || 'Không gửi được lệnh đăng ký');
+    }
+  }
+
   function shiftProfileMonth(delta) {
     let m = profileMonth + delta;
     let y = profileYear;
@@ -275,11 +304,24 @@ function Employees() {
           { key: 'allow_remote', label: 'Remote', render: (e) => (e.allow_remote ? <span className="text-primary font-semibold">Có</span> : <span className="text-ink-400">—</span>) },
           { key: 'role', label: 'Vai trò', render: (e) => <Badge tone={ROLE_TONE[e.role] || 'neutral'}>{e.role}</Badge> },
           {
+            key: 'biometric',
+            label: 'Sinh trắc học',
+            render: (e) => (
+              <div className="flex gap-1.5">
+                {e.fingerprint_enrolled_at && <Badge tone="success">Vân tay ✓</Badge>}
+                {e.face_enrolled_at && <Badge tone="success">Khuôn mặt ✓</Badge>}
+              </div>
+            ),
+          },
+          {
             key: 'actions',
             label: 'Thao tác',
             render: (e) => (
               <div className="flex gap-2">
                 <button type="button" onClick={() => openEdit(e)} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Sửa</button>
+                {e.device_user_id && (
+                  <button type="button" onClick={() => openEnroll(e)} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Đăng ký sinh trắc học</button>
+                )}
                 <button type="button" onClick={() => handleResetPassword(e.id)} className="px-3 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Đặt lại MK</button>
                 {currentRole === 'DIRECTOR' && (
                   <button type="button" onClick={() => handleDelete(e.id)} className="px-3 py-1.5 bg-danger-tint text-danger rounded-md text-xs font-semibold">Vô hiệu hóa</button>
@@ -436,6 +478,42 @@ function Employees() {
                 </div>
               )
             )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={!!enrollEmp}
+        title={enrollEmp ? `Đăng ký sinh trắc học — ${enrollEmp.full_name}` : ''}
+        onClose={closeEnroll}
+        footer={
+          enrollMessage ? (
+            <Button variant="secondary" onClick={closeEnroll}>Đóng</Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={closeEnroll}>Huỷ</Button>
+              <Button variant="primary" onClick={submitEnroll} disabled={!enrollDeviceId}>Gửi lệnh</Button>
+            </>
+          )
+        }
+      >
+        {enrollMessage ? (
+          <div className="text-sm text-success">{enrollMessage}</div>
+        ) : (
+          <div className="flex flex-col gap-3.5">
+            <Select
+              label="Loại"
+              value={enrollType}
+              onChange={(e) => setEnrollType(e.target.value)}
+              options={[{ value: 'fingerprint', label: 'Vân tay' }, { value: 'face', label: 'Khuôn mặt' }]}
+            />
+            <Select
+              label="Thiết bị"
+              value={enrollDeviceId}
+              onChange={(e) => setEnrollDeviceId(e.target.value)}
+              options={[{ value: '', label: '— Chọn thiết bị —' }, ...devices.map((d) => ({ value: d.id, label: d.name }))]}
+            />
+            {enrollError && <div className="text-sm text-danger">{enrollError}</div>}
           </div>
         )}
       </Modal>

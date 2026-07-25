@@ -11,14 +11,17 @@ vi.mock('../api/employees', () => ({
   resetEmployeePassword: vi.fn(),
   uploadEmployeePhoto: vi.fn(),
   importEmployees: vi.fn(),
+  enrollBiometric: vi.fn(),
 }));
+vi.mock('../api/devices', () => ({ getDevices: vi.fn() }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/shifts', () => ({ getShifts: vi.fn() }));
 vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
 vi.mock('../api/attendance', () => ({ getCalendar: vi.fn() }));
 vi.mock('../api/reports', () => ({ getMonthlyReport: vi.fn() }));
 
-import { getEmployees, createEmployee, updateEmployee, uploadEmployeePhoto, importEmployees } from '../api/employees';
+import { getEmployees, createEmployee, updateEmployee, uploadEmployeePhoto, importEmployees, enrollBiometric } from '../api/employees';
+import { getDevices } from '../api/devices';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getOffices } from '../api/offices';
@@ -32,6 +35,7 @@ describe('Employees', () => {
     getDepartments.mockResolvedValue([{ id: 'd1', name: 'IT', employee_count: 1, is_active: true }]);
     getShifts.mockResolvedValue([]);
     getOffices.mockResolvedValue([]);
+    getDevices.mockResolvedValue([]);
     getEmployees.mockResolvedValue({
       employees: [
         {
@@ -129,6 +133,70 @@ describe('Employees', () => {
     render(<Employees />);
     await screen.findByText('Nguyen Van A');
     expect(screen.queryByText('Chờ thông báo')).not.toBeInTheDocument();
+  });
+
+  it('opens the enrollment modal, submits, and shows the confirmation message', async () => {
+    getDevices.mockResolvedValue([{ id: 'dev1', name: 'May Cong Chinh', office: null }]);
+    enrollBiometric.mockResolvedValue({ message: 'Đã gửi lệnh — yêu cầu nhân viên tới thiết bị để hoàn tất đăng ký' });
+    getEmployees.mockResolvedValue({
+      employees: [
+        {
+          id: 'e1', full_name: 'Nguyen Van A', email: 'a@b.com', role: 'EMPLOYEE', job_title: 'Dev',
+          department: { id: 'd1', name: 'IT' }, office: null, shift: { id: 's1', name: 'Ca sáng' },
+          device_user_id: '1001', allow_remote: false, is_active: true,
+          fingerprint_enrolled_at: null, face_enrolled_at: null,
+        },
+      ],
+      meta: { total: 1, page: 1, per_page: 50 },
+    });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng ký sinh trắc học' }));
+    fireEvent.change(screen.getByLabelText('Thiết bị'), { target: { value: 'dev1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lệnh' }));
+
+    await waitFor(() => {
+      expect(enrollBiometric).toHaveBeenCalledWith('e1', { device_id: 'dev1', biometric_type: 'fingerprint' });
+    });
+    expect(await screen.findByText('Đã gửi lệnh — yêu cầu nhân viên tới thiết bị để hoàn tất đăng ký')).toBeInTheDocument();
+  });
+
+  it('does not show the enroll button for an employee with no device_user_id', async () => {
+    getDevices.mockResolvedValue([]);
+    getEmployees.mockResolvedValue({
+      employees: [
+        {
+          id: 'e2', full_name: 'Tran Thi C', email: 'c@b.com', role: 'EMPLOYEE', job_title: 'Dev',
+          department: null, office: null, shift: null,
+          device_user_id: null, allow_remote: false, is_active: true,
+          fingerprint_enrolled_at: null, face_enrolled_at: null,
+        },
+      ],
+      meta: { total: 1, page: 1, per_page: 50 },
+    });
+    render(<Employees />);
+    await screen.findByText('Tran Thi C');
+    expect(screen.queryByRole('button', { name: 'Đăng ký sinh trắc học' })).not.toBeInTheDocument();
+  });
+
+  it('shows enrolled badges only for biometric types the employee has completed', async () => {
+    getDevices.mockResolvedValue([]);
+    getEmployees.mockResolvedValue({
+      employees: [
+        {
+          id: 'e3', full_name: 'Le Van D', email: 'd@b.com', role: 'EMPLOYEE', job_title: 'Dev',
+          department: null, office: null, shift: null,
+          device_user_id: '1003', allow_remote: false, is_active: true,
+          fingerprint_enrolled_at: '2026-07-25T02:00:00+00:00', face_enrolled_at: null,
+        },
+      ],
+      meta: { total: 1, page: 1, per_page: 50 },
+    });
+    render(<Employees />);
+    await screen.findByText('Le Van D');
+    expect(screen.getByText('Vân tay ✓')).toBeInTheDocument();
+    expect(screen.queryByText('Khuôn mặt ✓')).not.toBeInTheDocument();
   });
 
   it('opens the profile modal and loads calendar + monthly stats when clicking an employee name', async () => {

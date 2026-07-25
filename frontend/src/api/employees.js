@@ -38,3 +38,8 @@ export async function importEmployees(file) {
   const { data } = await api.post('/api/employees/import', formData);
   return data.data;
 }
+
+export async function enrollBiometric(id, payload) {
+  const { data } = await api.post(`/api/employees/${id}/enroll-biometric`, payload);
+  return data.data;
+}
