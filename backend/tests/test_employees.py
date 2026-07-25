@@ -282,6 +282,80 @@ async def test_update_employee_success(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_update_employee_sets_attention_note_and_leaves_it_unacknowledged(client, db_session):
+    token = await _login_as(client, db_session, "hr-note1@company.com")
+    emp_id = await _insert_employee(db_session, "target-note1@company.com")
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/employees/{emp_id}",
+        json={"attention_note": "Nhắc gặp HR gấp"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["attention_note"] == "Nhắc gặp HR gấp"
+    assert data["attention_note_acknowledged_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_update_employee_reacknowledging_same_note_value_does_not_reset_acknowledged_at(client, db_session):
+    token = await _login_as(client, db_session, "hr-note2@company.com")
+    emp_id = await _insert_employee(db_session, "target-note2@company.com")
+    await db_session.commit()
+
+    await client.patch(
+        f"/api/employees/{emp_id}",
+        json={"attention_note": "Nhắc gặp HR gấp"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    await db_session.execute(
+        text("UPDATE employees SET attention_note_acknowledged_at = NOW() WHERE id = :id"),
+        {"id": emp_id},
+    )
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/employees/{emp_id}",
+        json={"attention_note": "Nhắc gặp HR gấp"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["attention_note_acknowledged_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_update_employee_changing_note_value_resets_acknowledged_at(client, db_session):
+    token = await _login_as(client, db_session, "hr-note3@company.com")
+    emp_id = await _insert_employee(db_session, "target-note3@company.com")
+    await db_session.commit()
+
+    await client.patch(
+        f"/api/employees/{emp_id}",
+        json={"attention_note": "Nhắc gặp HR gấp"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    await db_session.execute(
+        text("UPDATE employees SET attention_note_acknowledged_at = NOW() WHERE id = :id"),
+        {"id": emp_id},
+    )
+    await db_session.commit()
+
+    response = await client.patch(
+        f"/api/employees/{emp_id}",
+        json={"attention_note": "Thiếu giấy tờ, nộp lại"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["attention_note"] == "Thiếu giấy tờ, nộp lại"
+    assert data["attention_note_acknowledged_at"] is None
+
+
+@pytest.mark.asyncio
 async def test_hr_cannot_update_director_returns_403(client, db_session):
     token = await _login_as(client, db_session, "hr@company.com")
     director_id = await _insert_employee(db_session, "boss@company.com", role="DIRECTOR")

@@ -69,6 +69,10 @@ async def to_employee_out(db: AsyncSession, employee: Employee) -> dict:
         "photo_url": employee.photo_url,
         "allow_remote": employee.allow_remote,
         "is_active": employee.is_active,
+        "attention_note": employee.attention_note,
+        "attention_note_acknowledged_at": (
+            employee.attention_note_acknowledged_at.isoformat() if employee.attention_note_acknowledged_at else None
+        ),
     }
 
 
@@ -119,7 +123,10 @@ async def update_employee(db: AsyncSession, employee_id: str, data: EmployeeUpda
     if employee.role == "DIRECTOR" and caller_role == "HR":
         raise AppError(403, "FORBIDDEN", "HR không thể sửa tài khoản DIRECTOR")
 
-    for field, value in data.model_dump(exclude_unset=True).items():
+    updates = data.model_dump(exclude_unset=True)
+    if "attention_note" in updates and updates["attention_note"] != employee.attention_note:
+        employee.attention_note_acknowledged_at = None
+    for field, value in updates.items():
         setattr(employee, field, value)
     employee.updated_at = datetime.now(timezone.utc)
 

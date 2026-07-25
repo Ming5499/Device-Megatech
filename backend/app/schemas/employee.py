@@ -46,3 +46,4 @@ class EmployeeUpdate(BaseModel):
     shift_id: str | None = None
     device_user_id: str | None = None
     allow_remote: bool | None = None
+    attention_note: str | None = None
