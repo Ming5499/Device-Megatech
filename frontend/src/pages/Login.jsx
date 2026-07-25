@@ -27,7 +27,7 @@ function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-app flex items-center justify-center">
+    <div className="min-h-screen bg-surface-app flex items-center justify-center px-4">
       <form onSubmit={handleSubmit} className="bg-surface border border-line rounded-2xl shadow-md p-8 w-full max-w-sm flex flex-col gap-5">
         <div className="text-center mb-2">
           <div className="text-2xl font-display font-extrabold text-primary">FUWA AMS</div>
