@@ -51,7 +51,7 @@ function OfficesPanel() {
     <div>
       <div className="bg-white border border-line rounded-xl p-5 mb-4">
         <div className="text-[15.5px] font-bold mb-4">{editingId ? 'Sửa cơ sở' : 'Thêm cơ sở'}</div>
-        <div className="grid grid-cols-2 gap-4 mb-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3.5">
           <Input label="Tên cơ sở" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Input label="Địa chỉ" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
           <Input label="Vĩ độ (lat)" value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} />

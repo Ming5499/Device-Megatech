@@ -67,7 +67,7 @@ function ShiftsPanel() {
     <div>
       <div className="bg-white border border-line rounded-xl p-5 mb-4">
         <div className="text-[15.5px] font-bold mb-4">{editingId ? 'Sửa ca làm' : 'Thêm ca làm'}</div>
-        <div className="grid grid-cols-2 gap-4 mb-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3.5">
           <Input label="Tên ca" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Input label="Giờ vào (HH:MM)" value={form.start_time} onChange={(e) => setForm({ ...form, start_time: e.target.value })} placeholder="08:30" />
           <Input label="Giờ ra (HH:MM)" value={form.end_time} onChange={(e) => setForm({ ...form, end_time: e.target.value })} placeholder="17:30" />
