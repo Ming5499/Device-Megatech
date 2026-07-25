@@ -56,6 +56,7 @@ describe('Kiosk', () => {
     render(<Kiosk />);
     await screen.findByText('Nguyen Van A');
     expect(screen.getByText('Nhắc gặp HR gấp')).toBeInTheDocument();
+    expect(screen.getByText('Nguyen Van A').closest('.bg-warning-tint')).not.toBeNull();
   });
 
   it('does not render an attention_note line for a recent-events row without one', async () => {

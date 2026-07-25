@@ -176,7 +176,7 @@ CREATE TABLE employees (
     last_login_at   TIMESTAMPTZ,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    attention_note                TEXT,
+    attention_note                 TEXT,
     attention_note_acknowledged_at TIMESTAMPTZ,
 
     CONSTRAINT uq_employees_email          UNIQUE (email),
@@ -193,7 +193,7 @@ COMMENT ON COLUMN employees.employee_code  IS 'Mã nhân viên nội bộ (NV001
 COMMENT ON COLUMN employees.password_hash  IS 'bcrypt hash, cost factor 12. Không lưu plain text.';
 COMMENT ON COLUMN employees.allow_remote   IS 'Cho phép chấm công GPS. Server validate tọa độ, không trust client.';
 COMMENT ON COLUMN employees.attention_note IS 'Ghi chú nhắc nhở hành chính hiển thị cho bảo vệ tại kiosk khi NV chấm công (KIOSK-03, thêm 2026-07-25, xem docs/decisions.md) — không phải cảnh báo kỷ luật/an ninh.';
-COMMENT ON COLUMN employees.attention_note_acknowledged_at IS 'NULL = ghi chú đang chờ hiện ở kiosk. Set = NOW() ngay khi ghi chú được trả về trong 1 response tới kiosk lần đầu tiên.';
+COMMENT ON COLUMN employees.attention_note_acknowledged_at IS 'NULL = ghi chú đang chờ hiện ở kiosk (chưa từng hiện từ lần đặt/sửa gần nhất). Set = NOW() ngay khi ghi chú được trả về trong 1 response tới kiosk lần đầu tiên.';
 
 
 -- =============================================================================
