@@ -1,0 +1,13 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+:root{
+--font-display:'Plus Jakarta Sans','Inter',-apple-system,sans-serif;
+--font-body:'Inter','Plus Jakarta Sans',-apple-system,sans-serif;
+--font-mono:'JetBrains Mono',ui-monospace,monospace;
+
+--text-display-xl:44px;--text-display-lg:34px;--text-display-md:26px;
+--text-heading-lg:22px;--text-heading-md:18px;--text-heading-sm:15.5px;
+--text-body-lg:15px;--text-body-md:13.5px;--text-body-sm:12.5px;--text-caption:11.5px;
+
+--leading-tight:1.2;--leading-normal:1.45;--leading-relaxed:1.65;
+--weight-regular:400;--weight-medium:500;--weight-semibold:600;--weight-bold:700;--weight-extrabold:800;
+}

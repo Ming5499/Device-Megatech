@@ -1,0 +1,15 @@
+<!-- @dsCard group="Components" viewport="700x340" name="Navigation — Sidebar, PillTabs" -->
+<html><head><link rel="stylesheet" href="../../styles.css"><script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script><script src="https://unpkg.com/lucide@latest"></script><script src="../../_ds_bundle.js"></script></head>
+<body style="margin:0;background:var(--bg-app);font-family:var(--font-body)"><div id="root" style="display:flex;height:340px"></div>
+<script type="text/babel">
+const { SidebarNav, PillTabs } = window.FUWADesignSystem_a6529e;
+const items=[{id:'dash',label:'Tổng quan',icon:'layout-grid'},{id:'cal',label:'Lịch chấm công',icon:'calendar'},{id:'emp',label:'Nhân viên',icon:'users'},{id:'dev',label:'Thiết bị',icon:'cpu'},{id:'set',label:'Cài đặt',icon:'settings'}];
+function Demo(){
+  React.useEffect(()=>{lucide.createIcons()});
+  return (<>
+    <SidebarNav items={items} activeId="dash" companyName="Công ty CP Fuwa" userLine="Hoàng Nguyên · Director" />
+    <div style={{padding:24}}><PillTabs tabs={[{id:'list',label:'Device List'},{id:'health',label:'Device Health'},{id:'logs',label:'Device Logs'}]} activeId="list" /></div>
+  </>);
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Demo/>);
+</script></body></html>

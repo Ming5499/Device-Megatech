@@ -1,0 +1,29 @@
+<!-- @dsCard group="Components" viewport="700x360" name="Forms — Button, Input, Select, Checkbox, DayChip" -->
+<html><head><link rel="stylesheet" href="../../styles.css"><script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script><script src="../../_ds_bundle.js"></script></head>
+<body style="margin:0;background:#fff;font-family:var(--font-body)"><div id="root" style="padding:24px"></div>
+<script type="text/babel">
+const { Button, Input, Select, Checkbox, DayChip } = window.FUWADesignSystem_a6529e;
+function Demo(){
+  const [chip,setChip]=React.useState(true);
+  const [chk,setChk]=React.useState(true);
+  return (<div style={{display:'flex',flexDirection:'column',gap:18}}>
+    <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+      <Button variant="primary">+ Thêm nhân viên</Button>
+      <Button variant="secondary">Huỷ</Button>
+      <Button variant="warning">Cảnh báo</Button>
+      <Button variant="danger">Xoá</Button>
+      <Button variant="ghost">Sửa</Button>
+      <Button variant="primary" disabled>Disabled</Button>
+    </div>
+    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14,maxWidth:520}}>
+      <Input label="Tên thiết bị" placeholder="ZKT-Main" />
+      <Select label="Phòng ban" options={[{value:'it',label:'IT'},{value:'sale',label:'Sale'}]} value="it" onChange={()=>{}} />
+    </div>
+    <div style={{display:'flex',gap:16,alignItems:'center'}}>
+      <Checkbox label="Ca mặc định" checked={chk} onChange={()=>setChk(!chk)} />
+      <div style={{display:'flex',gap:8}}>{['T2','T3','T4','T5','T6','T7','CN'].map((d,i)=>(<DayChip key={d} label={d} active={i<5} onClick={()=>{}} />))}</div>
+    </div>
+  </div>);
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Demo/>);
+</script></body></html>

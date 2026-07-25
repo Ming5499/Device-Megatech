@@ -1,0 +1,35 @@
+<!-- @dsCard group="Attendance" viewport="1400x860" name="Admin console" subtitle="Dashboard, employees, devices, kiosk — click through the sidebar" -->
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="../../_ds_bundle.js"></script>
+<script src="./data.js"></script>
+<style>*{box-sizing:border-box}body{margin:0;font-family:var(--font-body);background:var(--bg-app)}a{color:var(--color-primary)}a:hover{color:var(--color-primary-hover)}</style>
+</head><body>
+<div id="root"></div>
+<script type="text/babel" src="./Dashboard.jsx"></script>
+<script type="text/babel" src="./Employees.jsx"></script>
+<script type="text/babel" src="./Devices.jsx"></script>
+<script type="text/babel" src="./Kiosk.jsx"></script>
+<script type="text/babel">
+function App(){
+  const { SidebarNav } = window.FUWADesignSystem_a6529e;
+  const [tab,setTab] = React.useState('dash');
+  React.useEffect(()=>{ lucide.createIcons(); },[tab]);
+  const items=[{id:'dash',label:'Tổng quan',icon:'layout-grid'},{id:'emp',label:'Nhân viên',icon:'users'},{id:'dev',label:'Thiết bị',icon:'cpu'},{id:'kiosk',label:'Kiosk',icon:'monitor'}];
+  const Screen = window[{dash:'Dashboard',emp:'Employees',dev:'Devices',kiosk:'Kiosk'}[tab]];
+  return (
+    <div style={{display:'flex',minHeight:'100vh'}}>
+      <SidebarNav items={items} activeId={tab} onSelect={setTab} companyName="Công ty CP Fuwa" userLine="Hoàng Nguyên · Director" />
+      <div style={{flex:1,minWidth:0,padding: tab==='kiosk' ? 0 : '28px 32px 60px',maxWidth:'var(--content-max)'}}>
+        <Screen/>
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body></html>

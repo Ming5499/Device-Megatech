@@ -1,0 +1,10 @@
+:root{
+--shadow-xs:0 1px 2px rgba(26,34,38,0.05);
+--shadow-sm:0 2px 6px rgba(26,34,38,0.06);
+--shadow-md:0 8px 20px rgba(26,34,38,0.08);
+--shadow-lg:0 16px 40px rgba(26,34,38,0.12);
+--shadow-focus:0 0 0 3px var(--focus-ring);
+
+--ease-standard:cubic-bezier(.4,0,.2,1);/* @kind other */
+--duration-fast:150ms;/* @kind other */--duration-base:200ms;/* @kind other */--duration-slow:250ms;/* @kind other */
+}

@@ -1,0 +1,17 @@
+<!-- @dsCard group="Components" viewport="700x300" name="Data display — Card, KpiCard, Table, DeviceStatusDot" -->
+<html><head><link rel="stylesheet" href="../../styles.css"><script src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js"></script><script src="../../_ds_bundle.js"></script></head>
+<body style="margin:0;background:var(--bg-app);font-family:var(--font-body)"><div id="root" style="padding:20px"></div>
+<script type="text/babel">
+const { KpiCard, Table, DeviceStatusDot } = window.FUWADesignSystem_a6529e;
+function Demo(){
+  return (<div style={{display:'flex',flexDirection:'column',gap:14}}>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:14}}>
+      <KpiCard label="Tổng nhân viên" value="42" sub="+2 tuần này" color="var(--color-primary)" />
+      <KpiCard label="Đi muộn hôm nay" value="6" sub="14%" color="var(--color-warning)" />
+      <div><DeviceStatusDot online label="ZKT-Main" /><br/><br/><DeviceStatusDot online={false} label="ZKT-Gate" /></div>
+    </div>
+    <Table columns={[{key:'name',label:'Thiết bị'},{key:'ip',label:'IP:Port'},{key:'status',label:'Trạng thái'}]} rows={[{name:'ZKT-Main',ip:'192.168.1.20:4370',status:<DeviceStatusDot online />},{name:'ZKT-Gate',ip:'192.168.1.21:4370',status:<DeviceStatusDot online={false} />}]} />
+  </div>);
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Demo/>);
+</script></body></html>
