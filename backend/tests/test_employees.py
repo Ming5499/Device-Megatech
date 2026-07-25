@@ -465,6 +465,29 @@ async def test_enroll_biometric_unknown_device_wins_over_missing_device_user_id(
 
 
 @pytest.mark.asyncio
+async def test_enroll_biometric_employee_role_forbidden(client, db_session):
+    token = await _login_as(client, db_session, "emp-enroll7@company.com", role="EMPLOYEE")
+    emp_id = await _insert_employee(db_session, "target-enroll7@company.com")
+    await db_session.execute(text("UPDATE employees SET device_user_id = '1007' WHERE id = :id"), {"id": emp_id})
+    device_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO devices (id, name, serial_number, device_token, port, last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'ENRDEV007', 'tok', 4370, 0, true)"),
+        {"id": device_id},
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/enroll-biometric",
+        json={"device_id": device_id, "biometric_type": "fingerprint"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "FORBIDDEN"
+
+
+@pytest.mark.asyncio
 async def test_get_employee_includes_biometric_enrollment_fields(client, db_session):
     token = await _login_as(client, db_session, "hr-enroll5@company.com")
     emp_id = await _insert_employee(db_session, "target-enroll5@company.com")

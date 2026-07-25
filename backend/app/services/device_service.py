@@ -162,6 +162,8 @@ async def start_biometric_enrollment(db: AsyncSession, device_id: str, employee:
     if not employee.device_user_id:
         raise AppError(400, "NO_DEVICE_USER_ID", "Nhân viên chưa có Mã nhân viên (Device User ID)")
     backupnum = BIOMETRIC_BACKUPNUM[biometric_type]
+    # STARTENROLL syntax + BIOMETRIC_BACKUPNUM values are unverified on real hardware
+    # (no ZKTeco device access when this was written) -- see docs/decisions.md.
     command_text = f"STARTENROLL PIN={employee.device_user_id}&BACKUPNUM={backupnum}"
     cmd = await enqueue_command(db, device_id, command_text)
     await db.commit()
