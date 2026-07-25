@@ -22,4 +22,9 @@ describe('Table', () => {
     fireEvent.click(screen.getByText('Nguyen Van A').closest('[class*="grid"]'));
     expect(onRowClick).toHaveBeenCalledWith(rows[0]);
   });
+
+  it('wraps rows in a horizontally scrollable container so wide tables do not break their frame on narrow screens', () => {
+    render(<Table columns={columns} rows={rows} rowKey="id" />);
+    expect(screen.getByTestId('table-scroll')).toHaveClass('overflow-x-auto');
+  });
 });
