@@ -220,7 +220,7 @@ function Employees() {
 
       <div className="bg-white border border-line rounded-xl p-5 mb-4">
         <div className="text-[12.5px] font-bold text-ink-400 mb-2.5">BỘ LỌC</div>
-        <div className="grid grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <Input label="Tìm kiếm" placeholder="Tên, chức danh..." value={q} onChange={(e) => setQ(e.target.value)} />
           <Select
             label="Phòng ban"
@@ -297,7 +297,7 @@ function Employees() {
           </>
         }
       >
-        <div className="grid grid-cols-2 gap-3.5 min-w-[420px]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Input label="Họ tên" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
           {editingId && (
             <div className="col-span-2 flex items-center gap-3">
@@ -362,7 +362,7 @@ function Employees() {
         footer={<Button variant="secondary" onClick={closeProfile}>Đóng</Button>}
       >
         {profileEmp && (
-          <div className="min-w-[420px]">
+          <div>
             <div className="flex items-center justify-between mb-4">
               <button type="button" onClick={() => shiftProfileMonth(-1)} className="w-[30px] h-[30px] rounded-lg border border-line flex items-center justify-center bg-white">‹</button>
               <div className="font-bold text-sm">{String(profileMonth).padStart(2, '0')}/{profileYear}</div>
@@ -432,7 +432,7 @@ function Employees() {
         footer={<Button variant="secondary" onClick={() => setImportResult(null)}>Đóng</Button>}
       >
         {importResult && (
-          <div className="min-w-[420px]">
+          <div>
             <div className="text-[13.5px] mb-3">
               Đã tạo thành công <strong>{importResult.created.length}</strong> nhân viên.
             </div>
