@@ -17,6 +17,19 @@ async def _insert_device(db_session, serial="ABC12345", token="devtoken123"):
     return device_id
 
 
+async def _insert_employee(db_session, device_user_id, email="enrolltest@company.com"):
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, device_user_id, allow_remote, is_active) "
+            "VALUES (:id, 'Enroll Test', :email, 'x', 'EMPLOYEE', :duid, false, true)"
+        ),
+        {"id": emp_id, "email": email, "duid": device_user_id},
+    )
+    await db_session.commit()
+    return emp_id
+
+
 @pytest.mark.asyncio
 async def test_handshake_known_device_returns_config(client, db_session):
     await _insert_device(db_session, serial="ABC12345")
@@ -86,6 +99,82 @@ async def test_attlog_push_unknown_device_returns_error(client, db_session):
     response = await client.post("/iclock/cdata", params={"SN": "NOTREGISTERED"}, content=b"ATTLOG\n")
 
     assert response.text.strip() == "ERROR"
+
+
+@pytest.mark.asyncio
+async def test_fp_push_sets_fingerprint_enrolled_at(client, db_session):
+    await _insert_device(db_session, serial="FPDEV001")
+    emp_id = await _insert_employee(db_session, "2001")
+
+    response = await client.post(
+        "/iclock/cdata", params={"SN": "FPDEV001", "table": "FP"}, content=b"2001\t6\t498\t1\tSOMETEMPLATEDATA\n"
+    )
+
+    assert response.status_code == 200
+    result = await db_session.execute(
+        text("SELECT fingerprint_enrolled_at, face_enrolled_at FROM employees WHERE id = :id"), {"id": emp_id}
+    )
+    row = result.one()
+    assert row.fingerprint_enrolled_at is not None
+    assert row.face_enrolled_at is None
+
+
+@pytest.mark.asyncio
+async def test_face_push_sets_face_enrolled_at(client, db_session):
+    await _insert_device(db_session, serial="FACEDEV001")
+    emp_id = await _insert_employee(db_session, "2002")
+
+    response = await client.post(
+        "/iclock/cdata", params={"SN": "FACEDEV001", "table": "FACE"}, content=b"2002\t50\t1024\tSOMEFACEDATA\n"
+    )
+
+    assert response.status_code == 200
+    result = await db_session.execute(
+        text("SELECT fingerprint_enrolled_at, face_enrolled_at FROM employees WHERE id = :id"), {"id": emp_id}
+    )
+    row = result.one()
+    assert row.fingerprint_enrolled_at is None
+    assert row.face_enrolled_at is not None
+
+
+@pytest.mark.asyncio
+async def test_fp_push_ignores_unknown_pin(client, db_session):
+    await _insert_device(db_session, serial="FPDEV002")
+
+    response = await client.post(
+        "/iclock/cdata", params={"SN": "FPDEV002", "table": "FP"}, content=b"9999\t6\t498\t1\tDATA\n"
+    )
+
+    assert response.status_code == 200
+    assert response.text.strip() == "OK: 0"
+
+
+@pytest.mark.asyncio
+async def test_fp_push_handles_multiple_lines(client, db_session):
+    await _insert_device(db_session, serial="FPDEV003")
+    emp1_id = await _insert_employee(db_session, "3001", email="multi1@company.com")
+    emp2_id = await _insert_employee(db_session, "3002", email="multi2@company.com")
+
+    response = await client.post(
+        "/iclock/cdata", params={"SN": "FPDEV003", "table": "FP"},
+        content=b"3001\t6\t498\t1\tDATA1\n3002\t6\t498\t1\tDATA2\n",
+    )
+
+    assert response.text.strip() == "OK: 2"
+    result = await db_session.execute(
+        text("SELECT id FROM employees WHERE fingerprint_enrolled_at IS NOT NULL AND id IN (:e1, :e2)"),
+        {"e1": emp1_id, "e2": emp2_id},
+    )
+    assert {row.id for row in result.all()} == {uuid.UUID(emp1_id), uuid.UUID(emp2_id)}
+
+
+@pytest.mark.asyncio
+async def test_handshake_transflag_includes_enrollment_flags(client, db_session):
+    await _insert_device(db_session, serial="TFDEV001")
+
+    response = await client.get("/iclock/cdata", params={"SN": "TFDEV001"})
+
+    assert "TransFlag=TransData AttLog EnrollFP FACE" in response.text
 
 
 @pytest.mark.asyncio

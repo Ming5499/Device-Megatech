@@ -13,6 +13,7 @@ from app.jobs.queue import get_queue
 from app.models.device import Device
 from app.models.device_command import DeviceCommand
 from app.models.device_event import DeviceEvent
+from app.models.employee import Employee
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -22,6 +23,37 @@ router = APIRouter(tags=["webhook"])
 async def _get_device_by_serial(db: AsyncSession, sn: str) -> Device | None:
     result = await db.execute(select(Device).where(Device.serial_number == sn, Device.is_active == True))  # noqa: E712
     return result.scalar_one_or_none()
+
+
+async def _handle_biometric_enrollment_push(db: AsyncSession, device: Device, table: str, body: str) -> PlainTextResponse:
+    """Máy đẩy về khi 1 NV hoàn tất đăng ký vân tay/khuôn mặt tại máy.
+
+    Định dạng dòng chưa verify trên phần cứng thật (xem docs/decisions.md) --
+    chỉ tin cậy field đầu tiên (PIN) để giảm rủi ro parse sai nếu định dạng
+    thực tế khác quy ước tài liệu đã tham khảo. Không lưu phần dữ liệu
+    template còn lại trong dòng.
+    """
+    field = "fingerprint_enrolled_at" if table == "FP" else "face_enrolled_at"
+    now = datetime.now(timezone.utc)
+    updated = 0
+    for line in body.strip().split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        pin = line.split("\t")[0].strip()
+        if not pin:
+            continue
+        result = await db.execute(
+            select(Employee).where(Employee.device_user_id == pin, Employee.is_active == True)  # noqa: E712
+        )
+        employee = result.scalar_one_or_none()
+        if employee is not None:
+            setattr(employee, field, now)
+            updated += 1
+
+    device.last_online_at = now
+    await db.commit()
+    return PlainTextResponse(f"OK: {updated}")
 
 
 VERIFY_MODE_MAP = {"0": "password", "1": "fingerprint", "3": "card", "15": "face"}
@@ -45,7 +77,7 @@ async def device_handshake(SN: str, db: AsyncSession = Depends(get_db)):
         f"Delay=10\n"
         f"TransTimes=00:00;14:05\n"
         f"TransInterval=1\n"
-        f"TransFlag=TransData AttLog\n"
+        f"TransFlag=TransData AttLog EnrollFP FACE\n"
         f"TimeZone=7\n"
         f"Realtime=1\n"
         f"Encrypt=None\n"
@@ -66,6 +98,10 @@ async def receive_attlog(
         return PlainTextResponse("ERROR")
 
     body = (await request.body()).decode("utf-8", errors="replace")
+
+    if table in ("FP", "FACE"):
+        return await _handle_biometric_enrollment_push(db, device, table, body)
+
     lines = body.strip().split("\n")
 
     created_event_ids: list[uuid.UUID] = []
