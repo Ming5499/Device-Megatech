@@ -38,7 +38,7 @@ function AttendanceDetailModal({ open, detail, onClose, onSave, saveError }) {
       }
     >
       {detail && (
-        <div className="flex flex-col gap-3.5 min-w-[380px]">
+        <div className="flex flex-col gap-3.5">
           <div className="text-[13.5px]">
             <span className="font-semibold">{detail.employee.full_name}</span>
             <span className="text-ink-400"> · {detail.shift?.name}</span>
