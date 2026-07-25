@@ -28,3 +28,5 @@ class Employee(Base):
     last_login_at = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     created_at = mapped_column(TIMESTAMP(timezone=True), nullable=False)
     updated_at = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    attention_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attention_note_acknowledged_at = mapped_column(TIMESTAMP(timezone=True), nullable=True)
