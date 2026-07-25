@@ -30,3 +30,5 @@ class Employee(Base):
     updated_at = mapped_column(TIMESTAMP(timezone=True), nullable=False)
     attention_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     attention_note_acknowledged_at = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    fingerprint_enrolled_at = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    face_enrolled_at = mapped_column(TIMESTAMP(timezone=True), nullable=True)

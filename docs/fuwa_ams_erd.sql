@@ -178,6 +178,8 @@ CREATE TABLE employees (
     updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     attention_note                 TEXT,
     attention_note_acknowledged_at TIMESTAMPTZ,
+    fingerprint_enrolled_at        TIMESTAMPTZ,
+    face_enrolled_at               TIMESTAMPTZ,
 
     CONSTRAINT uq_employees_email          UNIQUE (email),
     CONSTRAINT uq_employees_device_user_id UNIQUE (device_user_id),
@@ -194,6 +196,8 @@ COMMENT ON COLUMN employees.password_hash  IS 'bcrypt hash, cost factor 12. Khô
 COMMENT ON COLUMN employees.allow_remote   IS 'Cho phép chấm công GPS. Server validate tọa độ, không trust client.';
 COMMENT ON COLUMN employees.attention_note IS 'Ghi chú nhắc nhở hành chính hiển thị cho bảo vệ tại kiosk khi NV chấm công (KIOSK-03, thêm 2026-07-25, xem docs/decisions.md) — không phải cảnh báo kỷ luật/an ninh.';
 COMMENT ON COLUMN employees.attention_note_acknowledged_at IS 'NULL = ghi chú đang chờ hiện ở kiosk (chưa từng hiện từ lần đặt/sửa gần nhất). Set = NOW() ngay khi ghi chú được trả về trong 1 response tới kiosk lần đầu tiên.';
+COMMENT ON COLUMN employees.fingerprint_enrolled_at IS 'Thời điểm NV hoàn tất đăng ký vân tay tại thiết bị gần nhất (DEV-09, thêm 2026-07-25, xem docs/decisions.md). NULL = chưa đăng ký. Không lưu template vân tay -- máy chấm công là nơi lưu trữ/đối chiếu duy nhất.';
+COMMENT ON COLUMN employees.face_enrolled_at IS 'Thời điểm NV hoàn tất đăng ký khuôn mặt tại thiết bị gần nhất (DEV-09, thêm 2026-07-25, xem docs/decisions.md). NULL = chưa đăng ký. Không lưu template khuôn mặt.';
 
 
 -- =============================================================================
