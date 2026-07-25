@@ -76,6 +76,7 @@ function Employees() {
       device_user_id: emp.device_user_id || '',
       allow_remote: emp.allow_remote,
       photo_url: emp.photo_url || '',
+      attention_note: emp.attention_note || '',
     });
     setSaveError('');
     setOpen(true);
@@ -93,6 +94,7 @@ function Employees() {
           shift_id: form.shift_id || null,
           device_user_id: form.device_user_id || null,
           allow_remote: form.allow_remote,
+          attention_note: form.attention_note || null,
         });
       } else {
         await createEmployee({
@@ -259,8 +261,11 @@ function Employees() {
             key: 'full_name',
             label: 'Họ tên',
             render: (e) => (
-              <span className="font-semibold text-primary cursor-pointer" onClick={() => openProfile(e)}>
-                {e.full_name}
+              <span className="flex items-center gap-2">
+                <span className="font-semibold text-primary cursor-pointer" onClick={() => openProfile(e)}>
+                  {e.full_name}
+                </span>
+                {e.attention_note && !e.attention_note_acknowledged_at && <Badge tone="warning">Chờ thông báo</Badge>}
               </span>
             ),
           },
@@ -310,6 +315,16 @@ function Employees() {
                 Đổi ảnh đại diện
                 <input type="file" accept="image/jpeg,image/png" onChange={handlePhotoUpload} className="hidden" />
               </label>
+            </div>
+          )}
+          {editingId && (
+            <div className="sm:col-span-2">
+              <Input
+                label="Ghi chú cần chú ý"
+                placeholder="VD: Nhắc gặp HR gấp"
+                value={form.attention_note}
+                onChange={(e) => setForm({ ...form, attention_note: e.target.value })}
+              />
             </div>
           )}
           {!editingId && (

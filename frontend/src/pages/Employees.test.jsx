@@ -18,7 +18,7 @@ vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
 vi.mock('../api/attendance', () => ({ getCalendar: vi.fn() }));
 vi.mock('../api/reports', () => ({ getMonthlyReport: vi.fn() }));
 
-import { getEmployees, createEmployee, uploadEmployeePhoto, importEmployees } from '../api/employees';
+import { getEmployees, createEmployee, updateEmployee, uploadEmployeePhoto, importEmployees } from '../api/employees';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getOffices } from '../api/offices';
@@ -82,6 +82,53 @@ describe('Employees', () => {
     await waitFor(() => {
       expect(uploadEmployeePhoto).toHaveBeenCalledWith('e1', file);
     });
+  });
+
+  it('submits an updated attention_note from the edit modal', async () => {
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByText('Sửa'));
+    fireEvent.change(screen.getByLabelText('Ghi chú cần chú ý'), { target: { value: 'Nhắc gặp HR gấp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(updateEmployee).toHaveBeenCalledWith('e1', expect.objectContaining({ attention_note: 'Nhắc gặp HR gấp' }));
+    });
+  });
+
+  it('shows a pending badge next to an employee with an unacknowledged attention_note', async () => {
+    getEmployees.mockResolvedValue({
+      employees: [
+        {
+          id: 'e1', full_name: 'Nguyen Van A', email: 'a@b.com', role: 'EMPLOYEE', job_title: 'Dev',
+          department: { id: 'd1', name: 'IT' }, office: null, shift: { id: 's1', name: 'Ca sáng' },
+          device_user_id: '007', allow_remote: false, is_active: true,
+          attention_note: 'Nhắc gặp HR gấp', attention_note_acknowledged_at: null,
+        },
+      ],
+      meta: { total: 1, page: 1, per_page: 50 },
+    });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+    expect(screen.getByText('Chờ thông báo')).toBeInTheDocument();
+  });
+
+  it('does not show a pending badge once the attention_note has been acknowledged', async () => {
+    getEmployees.mockResolvedValue({
+      employees: [
+        {
+          id: 'e1', full_name: 'Nguyen Van A', email: 'a@b.com', role: 'EMPLOYEE', job_title: 'Dev',
+          department: { id: 'd1', name: 'IT' }, office: null, shift: { id: 's1', name: 'Ca sáng' },
+          device_user_id: '007', allow_remote: false, is_active: true,
+          attention_note: 'Nhắc gặp HR gấp', attention_note_acknowledged_at: '2026-07-25T02:00:00+00:00',
+        },
+      ],
+      meta: { total: 1, page: 1, per_page: 50 },
+    });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+    expect(screen.queryByText('Chờ thông báo')).not.toBeInTheDocument();
   });
 
   it('opens the profile modal and loads calendar + monthly stats when clicking an employee name', async () => {
