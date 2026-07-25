@@ -73,8 +73,10 @@ async def get_recent_events(db: AsyncSession, kiosk: KioskToken, limit: int = 20
             .limit(limit)
         )
     ).all()
-    return [
-        {
+    results = []
+    any_acknowledged = False
+    for event, rec, emp, dept in rows:
+        item = {
             "employee_name": emp.full_name,
             "photo_url": emp.photo_url,
             "department": dept.name if dept else None,
@@ -83,8 +85,14 @@ async def get_recent_events(db: AsyncSession, kiosk: KioskToken, limit: int = 20
             "status_label": STATUS_LABELS.get(rec.status, rec.status),
             "verify_mode": event.verify_mode,
         }
-        for event, rec, emp, dept in rows
-    ]
+        if emp.attention_note and emp.attention_note_acknowledged_at is None:
+            item["attention_note"] = emp.attention_note
+            emp.attention_note_acknowledged_at = datetime.now(timezone.utc)
+            any_acknowledged = True
+        results.append(item)
+    if any_acknowledged:
+        await db.commit()
+    return results
 
 
 async def list_kiosk_employees(db: AsyncSession, kiosk: KioskToken, q: str | None) -> list[dict]:
@@ -198,9 +206,18 @@ async def kiosk_manual_attendance(db: AsyncSession, kiosk: KioskToken, employee_
         record.status = calculate_status(record.check_in_time, now, record.date, shift)
         record.updated_at = now
 
+    attention_note = None
+    if employee.attention_note and employee.attention_note_acknowledged_at is None:
+        attention_note = employee.attention_note
+        employee.attention_note_acknowledged_at = now
+        db.add(employee)
+
     await db.commit()
     await db.refresh(record)
-    return {"id": str(record.id), "status": record.status, "type": record.type}
+    result = {"id": str(record.id), "status": record.status, "type": record.type}
+    if attention_note:
+        result["attention_note"] = attention_note
+    return result
 
 
 async def get_company_info(db: AsyncSession) -> dict:

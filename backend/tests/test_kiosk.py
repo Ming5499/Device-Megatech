@@ -237,6 +237,42 @@ async def test_recent_events_filters_by_kiosk_device(db_session):
 
 
 @pytest.mark.asyncio
+async def test_recent_events_includes_and_then_acknowledges_a_pending_attention_note(db_session):
+    device_id = await _insert_device(db_session)
+    kiosk_id, token = await _insert_kiosk_token(db_session, device_id)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    await db_session.execute(
+        text("UPDATE employees SET attention_note = 'Nhắc gặp HR gấp' WHERE id = :id"),
+        {"id": emp_id},
+    )
+    await db_session.commit()
+    await _insert_device_event_and_record(db_session, device_id, emp_id, shift_id)
+
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+
+    first = await kiosk_service.get_recent_events(db_session, kiosk, limit=20)
+    assert first[0]["attention_note"] == "Nhắc gặp HR gấp"
+
+    second = await kiosk_service.get_recent_events(db_session, kiosk, limit=20)
+    assert "attention_note" not in second[0]
+
+
+@pytest.mark.asyncio
+async def test_recent_events_omits_attention_note_key_when_employee_has_none(db_session):
+    device_id = await _insert_device(db_session)
+    kiosk_id, token = await _insert_kiosk_token(db_session, device_id)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id)
+    await _insert_device_event_and_record(db_session, device_id, emp_id, shift_id)
+
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    events = await kiosk_service.get_recent_events(db_session, kiosk, limit=20)
+
+    assert "attention_note" not in events[0]
+
+
+@pytest.mark.asyncio
 async def test_list_kiosk_employees_filters_by_search_query(db_session):
     office_id = await _insert_office(db_session)
     device_id = await _insert_device(db_session, office_id=office_id)
@@ -398,6 +434,27 @@ async def test_kiosk_manual_attendance_check_in_creates_record(db_session):
     # entry for test_checkin_before_deadline_creates_on_time_record. on_time/late resolution
     # after check-out is covered separately below.
     assert result["status"] == "incomplete"
+
+
+@pytest.mark.asyncio
+async def test_kiosk_manual_attendance_check_in_includes_and_acknowledges_pending_attention_note(db_session):
+    office_id = await _insert_office(db_session)
+    device_id = await _insert_device(db_session, office_id=office_id)
+    _, token = await _insert_kiosk_token(db_session, device_id, office_id=office_id)
+    kiosk = await kiosk_service.validate_and_touch_kiosk_token(db_session, token)
+    shift_id = await _insert_shift(db_session)
+    emp_id = await _insert_employee_with_dept(db_session, shift_id, office_id=office_id)
+    await db_session.execute(
+        text("UPDATE employees SET attention_note = 'Thiếu giấy tờ, nộp lại' WHERE id = :id"),
+        {"id": emp_id},
+    )
+    await db_session.commit()
+
+    result = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_in")
+    assert result["attention_note"] == "Thiếu giấy tờ, nộp lại"
+
+    result2 = await kiosk_service.kiosk_manual_attendance(db_session, kiosk, emp_id, "check_out")
+    assert "attention_note" not in result2
 
 
 @pytest.mark.asyncio
