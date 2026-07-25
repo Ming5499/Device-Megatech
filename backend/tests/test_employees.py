@@ -356,6 +356,110 @@ async def test_update_employee_changing_note_value_resets_acknowledged_at(client
 
 
 @pytest.mark.asyncio
+async def test_enroll_biometric_queues_command_for_fingerprint(client, db_session):
+    token = await _login_as(client, db_session, "hr-enroll1@company.com")
+    emp_id = await _insert_employee(db_session, "target-enroll1@company.com")
+    await db_session.execute(text("UPDATE employees SET device_user_id = '1001' WHERE id = :id"), {"id": emp_id})
+    device_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO devices (id, name, serial_number, device_token, port, last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'ENRDEV001', 'tok', 4370, 0, true)"),
+        {"id": device_id},
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/enroll-biometric",
+        json={"device_id": device_id, "biometric_type": "fingerprint"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert "message" in response.json()["data"]
+    result = await db_session.execute(
+        text("SELECT command_text FROM device_commands WHERE device_id = :id"), {"id": device_id}
+    )
+    assert result.scalar_one() == "STARTENROLL PIN=1001&BACKUPNUM=1"
+
+
+@pytest.mark.asyncio
+async def test_enroll_biometric_queues_command_for_face(client, db_session):
+    token = await _login_as(client, db_session, "hr-enroll2@company.com")
+    emp_id = await _insert_employee(db_session, "target-enroll2@company.com")
+    await db_session.execute(text("UPDATE employees SET device_user_id = '1002' WHERE id = :id"), {"id": emp_id})
+    device_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO devices (id, name, serial_number, device_token, port, last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'ENRDEV002', 'tok', 4370, 0, true)"),
+        {"id": device_id},
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/enroll-biometric",
+        json={"device_id": device_id, "biometric_type": "face"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    result = await db_session.execute(
+        text("SELECT command_text FROM device_commands WHERE device_id = :id"), {"id": device_id}
+    )
+    assert result.scalar_one() == "STARTENROLL PIN=1002&BACKUPNUM=50"
+
+
+@pytest.mark.asyncio
+async def test_enroll_biometric_rejects_employee_without_device_user_id(client, db_session):
+    token = await _login_as(client, db_session, "hr-enroll3@company.com")
+    emp_id = await _insert_employee(db_session, "target-enroll3@company.com")
+    device_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO devices (id, name, serial_number, device_token, port, last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'ENRDEV003', 'tok', 4370, 0, true)"),
+        {"id": device_id},
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/enroll-biometric",
+        json={"device_id": device_id, "biometric_type": "fingerprint"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "NO_DEVICE_USER_ID"
+
+
+@pytest.mark.asyncio
+async def test_enroll_biometric_rejects_unknown_device(client, db_session):
+    token = await _login_as(client, db_session, "hr-enroll4@company.com")
+    emp_id = await _insert_employee(db_session, "target-enroll4@company.com")
+    await db_session.execute(text("UPDATE employees SET device_user_id = '1004' WHERE id = :id"), {"id": emp_id})
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/enroll-biometric",
+        json={"device_id": str(uuid.uuid4()), "biometric_type": "fingerprint"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_employee_includes_biometric_enrollment_fields(client, db_session):
+    token = await _login_as(client, db_session, "hr-enroll5@company.com")
+    emp_id = await _insert_employee(db_session, "target-enroll5@company.com")
+    await db_session.commit()
+
+    response = await client.get(f"/api/employees/{emp_id}", headers={"Authorization": f"Bearer {token}"})
+
+    data = response.json()["data"]
+    assert data["fingerprint_enrolled_at"] is None
+    assert data["face_enrolled_at"] is None
+
+
+@pytest.mark.asyncio
 async def test_hr_cannot_update_director_returns_403(client, db_session):
     token = await _login_as(client, db_session, "hr@company.com")
     director_id = await _insert_employee(db_session, "boss@company.com", role="DIRECTOR")

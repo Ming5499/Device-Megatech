@@ -155,6 +155,19 @@ async def sync_user_to_device(db: AsyncSession, device_id: str, employee: Employ
     return await enqueue_command(db, device_id, command_text)
 
 
+BIOMETRIC_BACKUPNUM = {"fingerprint": 1, "face": 50}
+
+
+async def start_biometric_enrollment(db: AsyncSession, device_id: str, employee: Employee, biometric_type: str) -> DeviceCommand:
+    if not employee.device_user_id:
+        raise AppError(400, "NO_DEVICE_USER_ID", "Nhân viên chưa có Mã nhân viên (Device User ID)")
+    backupnum = BIOMETRIC_BACKUPNUM[biometric_type]
+    command_text = f"STARTENROLL PIN={employee.device_user_id}&BACKUPNUM={backupnum}"
+    cmd = await enqueue_command(db, device_id, command_text)
+    await db.commit()
+    return cmd
+
+
 async def sync_all_users_to_device(db: AsyncSession, device_id: str) -> int:
     result = await db.execute(
         select(Employee).where(Employee.is_active == True, Employee.device_user_id.is_not(None))  # noqa: E712

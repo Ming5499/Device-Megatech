@@ -73,6 +73,8 @@ async def to_employee_out(db: AsyncSession, employee: Employee) -> dict:
         "attention_note_acknowledged_at": (
             employee.attention_note_acknowledged_at.isoformat() if employee.attention_note_acknowledged_at else None
         ),
+        "fingerprint_enrolled_at": employee.fingerprint_enrolled_at.isoformat() if employee.fingerprint_enrolled_at else None,
+        "face_enrolled_at": employee.face_enrolled_at.isoformat() if employee.face_enrolled_at else None,
     }
 
 

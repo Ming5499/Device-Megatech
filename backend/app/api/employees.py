@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_role
 from app.db.deps import get_db
 from app.schemas.common import success_response
-from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.schemas.employee import EmployeeCreate, EmployeeUpdate, BiometricEnrollmentRequest
+from app.services import device_service
 from app.services import employee_import_service
 from app.services import employee_service
 
@@ -102,3 +103,16 @@ async def upload_employee_photo(
 ):
     photo_url = await employee_service.update_employee_photo(db, employee_id, photo)
     return success_response({"photo_url": photo_url})
+
+
+@router.post("/{employee_id}/enroll-biometric")
+async def enroll_biometric(
+    employee_id: str,
+    payload: BiometricEnrollmentRequest,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    employee = await employee_service.get_employee_or_404(db, employee_id)
+    await device_service.get_device_or_404(db, payload.device_id)
+    await device_service.start_biometric_enrollment(db, payload.device_id, employee, payload.biometric_type)
+    return success_response({"message": "Đã gửi lệnh — yêu cầu nhân viên tới thiết bị để hoàn tất đăng ký"})

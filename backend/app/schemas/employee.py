@@ -47,3 +47,8 @@ class EmployeeUpdate(BaseModel):
     device_user_id: str | None = None
     allow_remote: bool | None = None
     attention_note: str | None = None
+
+
+class BiometricEnrollmentRequest(BaseModel):
+    device_id: str
+    biometric_type: Literal["fingerprint", "face"]
