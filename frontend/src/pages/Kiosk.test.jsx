@@ -49,6 +49,21 @@ describe('Kiosk', () => {
     await waitFor(() => expect(getRecentEvents).toHaveBeenCalledTimes(2));
   });
 
+  it('highlights a recent-events row that carries a pending attention_note', async () => {
+    getRecentEvents.mockResolvedValue([
+      { employee_name: 'Nguyen Van A', photo_url: null, department: 'IT', check_in_time: '2026-07-23T01:00:00+00:00', status: 'on_time', status_label: 'Đúng giờ', verify_mode: 'face', attention_note: 'Nhắc gặp HR gấp' },
+    ]);
+    render(<Kiosk />);
+    await screen.findByText('Nguyen Van A');
+    expect(screen.getByText('Nhắc gặp HR gấp')).toBeInTheDocument();
+  });
+
+  it('does not render an attention_note line for a recent-events row without one', async () => {
+    render(<Kiosk />);
+    await screen.findByText('Nguyen Van A');
+    expect(screen.queryByText(/Nhắc |Thiếu /)).not.toBeInTheDocument();
+  });
+
   it('shows an error screen when recent-events returns INVALID_KIOSK_TOKEN', async () => {
     getRecentEvents.mockRejectedValue({ response: { data: { error: { code: 'INVALID_KIOSK_TOKEN', message: 'Kiosk token không hợp lệ' } } } });
     render(<Kiosk />);
@@ -84,6 +99,21 @@ describe('Kiosk', () => {
     await waitFor(() => {
       expect(postKioskManualAttendance).toHaveBeenCalledWith({ employee_id: 'e1', action: 'check_in' });
     });
+  });
+
+  it('shows the attention_note in the forgot-badge result when the response carries one', async () => {
+    searchKioskEmployees.mockResolvedValue([{ id: 'e1', full_name: 'Tran Van B', photo_url: null, department: 'HR' }]);
+    postKioskManualAttendance.mockResolvedValue({ id: 'r1', status: 'on_time', type: 'manual', attention_note: 'Thiếu giấy tờ, nộp lại' });
+    render(<Kiosk />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByRole('button', { name: 'NV quên thẻ' }));
+    fireEvent.change(screen.getByPlaceholderText('Tìm nhân viên...'), { target: { value: 'Tran' } });
+    await screen.findByText('Tran Van B');
+    fireEvent.click(screen.getByText('Tran Van B'));
+    fireEvent.click(screen.getByRole('button', { name: 'Check-in' }));
+
+    expect(await screen.findByText('Thiếu giấy tờ, nộp lại')).toBeInTheDocument();
   });
 
   it('shows the company name and logo from company-info', async () => {

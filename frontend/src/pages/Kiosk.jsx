@@ -146,10 +146,16 @@ function Kiosk() {
       <div className="text-sm font-bold text-ink-400 mb-3">CHECK-IN GẦN ĐÂY</div>
       <div className="flex flex-col gap-2">
         {events.map((e, i) => (
-          <div key={i} className="bg-white border border-line rounded-xl p-4 flex items-center justify-between">
+          <div
+            key={i}
+            className={`border rounded-xl p-4 flex items-center justify-between ${
+              e.attention_note ? 'bg-warning-tint border-warning' : 'bg-white border-line'
+            }`}
+          >
             <div>
               <div className="font-semibold">{e.employee_name}</div>
               <div className="text-xs text-ink-400">{e.department}</div>
+              {e.attention_note && <div className="text-xs text-[#8A6D1A] font-semibold mt-1">{e.attention_note}</div>}
             </div>
             <div className="text-sm">{e.status_label}</div>
           </div>
@@ -204,7 +210,14 @@ function Kiosk() {
               {manualError && <div className="text-sm text-danger">{manualError}</div>}
             </>
           )}
-          {manualResult && <div className="text-sm text-success">Đã ghi nhận: {manualResult.status}</div>}
+          {manualResult && (
+            <>
+              <div className="text-sm text-success">Đã ghi nhận: {manualResult.status}</div>
+              {manualResult.attention_note && (
+                <div className="text-sm text-[#8A6D1A] font-semibold bg-warning-tint rounded-lg px-3 py-2">{manualResult.attention_note}</div>
+              )}
+            </>
+          )}
         </div>
       </Modal>
     </div>
