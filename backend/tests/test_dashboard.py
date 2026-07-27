@@ -329,3 +329,38 @@ async def test_late_no_checkin_excludes_employee_with_hr_documented_excused_abse
     result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
 
     assert result["stats"]["late_no_checkin"] == 0
+
+
+@pytest.mark.asyncio
+async def test_dashboard_counts_pending_review_records(db_session):
+    from app.services.dashboard_service import _compute_dashboard_summary
+
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, working_days) "
+            "VALUES (:id, 'Ca test', '08:00', '17:00', '{1,2,3,4,5,6,7}')"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Pending Emp', :email, 'x', 'EMPLOYEE', :shift_id, true, true)"
+        ),
+        {"id": emp_id, "email": f"{uuid.uuid4().hex[:8]}@company.com", "shift_id": shift_id},
+    )
+    now = datetime.now(timezone.utc)
+    await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (id, employee_id, shift_id, date, check_in_time, status, type, review_status) "
+            "VALUES (:id, :emp_id, :shift_id, :date, :now, 'on_time', 'remote', 'pending')"
+        ),
+        {"id": str(uuid.uuid4()), "emp_id": emp_id, "shift_id": shift_id, "date": now.date(), "now": now},
+    )
+    await db_session.commit()
+
+    summary = await _compute_dashboard_summary(db_session, now=now)
+
+    assert summary["stats"]["pending_review_count"] == 1

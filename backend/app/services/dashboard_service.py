@@ -50,6 +50,7 @@ async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = No
     on_time = sum(1 for r in records if r.type != "remote" and r.status == "on_time")
     late = sum(1 for r in records if r.type != "remote" and r.status == "late")
     remote = sum(1 for r in records if r.type == "remote")
+    pending_review_count = sum(1 for r in records if r.review_status == "pending")
 
     employees_with_shift = (
         await db.execute(
@@ -171,6 +172,7 @@ async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = No
             "remote": remote,
             "absent": absent,
             "late_no_checkin": late_no_checkin,
+            "pending_review_count": pending_review_count,
         },
         "recent_checkins": recent_checkins,
         "shifts_today": shifts_today,
