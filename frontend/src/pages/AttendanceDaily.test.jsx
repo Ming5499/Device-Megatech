@@ -102,4 +102,27 @@ describe('AttendanceDaily', () => {
 
     await waitFor(() => expect(patchAttendanceReview).toHaveBeenCalledWith('r3', 'approved'));
   });
+
+  it('shows an error message instead of crashing when patchAttendanceReview fails', async () => {
+    getDailyAttendance.mockResolvedValue({
+      rows: [
+        { id: 'r4', employee: { id: 'e4', full_name: 'Remote Emp2', department: 'IT' }, shift: { name: 'Ca sáng', start_time: '08:00' }, date: '2026-07-22', check_in_time: '2026-07-22T01:10:00+00:00', check_out_time: null, status: 'incomplete', type: 'remote', review_status: 'pending' },
+      ],
+      meta: { total: 1, page: 1, per_page: 50 },
+    });
+    getAttendanceDetail.mockResolvedValue({
+      id: 'r4', employee: { id: 'e4', full_name: 'Remote Emp2' }, shift: { name: 'Ca sáng', start_time: '08:00', end_time: '17:00' },
+      date: '2026-07-22', check_in_time: '2026-07-22T01:10:00+00:00', check_out_time: null, status: 'incomplete', type: 'remote',
+      device: null, note: '', location: null, review_status: 'pending', check_in_photo_url: null, check_out_photo_url: null,
+    });
+    patchAttendanceReview.mockRejectedValue({
+      response: { data: { error: { message: 'Không cập nhật được' } } },
+    });
+
+    render(<AttendanceDaily />);
+    fireEvent.click(await screen.findByText('Remote Emp2'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Duyệt' }));
+
+    expect(await screen.findByText('Không cập nhật được')).toBeInTheDocument();
+  });
 });

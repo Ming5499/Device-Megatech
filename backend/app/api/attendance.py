@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_employee, require_role
+from app.api.errors import AppError
 from app.db.deps import get_db
+from app.models.employee import Employee
 from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate, AttendanceReviewRequest
 from app.schemas.checkin_location import RegisterLocationRequest
 from app.schemas.common import success_response
@@ -130,6 +132,9 @@ async def register_location(
     current: dict = Depends(get_current_employee),
     db: AsyncSession = Depends(get_db),
 ):
+    employee = await db.get(Employee, current["id"])
+    if employee is None or not employee.allow_remote:
+        raise AppError(403, "REMOTE_NOT_ALLOWED", "Tài khoản này không được phép chấm công remote")
     location = await checkin_location_service.register_location_by_employee(
         db, current["id"], payload.name, payload.address, payload.latitude, payload.longitude
     )

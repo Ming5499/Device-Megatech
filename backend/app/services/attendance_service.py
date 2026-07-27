@@ -117,6 +117,7 @@ async def _attendance_rows_for_date(
                         "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
                         "status": record.status,
                         "type": record.type,
+                        "review_status": record.review_status,
                     }
                 )
         else:
@@ -133,6 +134,7 @@ async def _attendance_rows_for_date(
                     "check_out_time": None,
                     "status": "absent",
                     "type": None,
+                    "review_status": None,
                 }
             )
     return rows
@@ -209,13 +211,20 @@ async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: 
 
     location = None
     if record.check_in_lat is not None:
+        company = (await db.execute(select(Company).limit(1))).scalar_one()
         distance, matched_location = await find_nearest_location(db, float(record.check_in_lat), float(record.check_in_lng))
+        # Mirror remote_checkin's gating: only surface matched_location as a real match when
+        # the check-in was actually within radius -- otherwise it's just "nearest candidate",
+        # which would mislead an HR reviewer deciding approve/reject on an out-of-range record.
+        in_range = distance <= company.gps_radius_meters
         location = {
             "check_in_lat": float(record.check_in_lat),
             "check_in_lng": float(record.check_in_lng),
             "check_out_lat": float(record.check_out_lat) if record.check_out_lat is not None else None,
             "check_out_lng": float(record.check_out_lng) if record.check_out_lng is not None else None,
-            "matched_location": matched_location,
+            "matched_location": matched_location if in_range else None,
+            "distance_meters": round(distance) if distance != float("inf") else None,
+            "gps_radius_meters": company.gps_radius_meters,
         }
 
     return {

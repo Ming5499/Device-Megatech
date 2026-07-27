@@ -25,7 +25,9 @@
 --   15.  audit_logs
 --   16.  INDEXES
 --   17.  TRIGGERS             (auto-update updated_at)
---   18.  SEED DATA
+--   18.  SECURITY             (revoke quyền nguy hiểm trên audit_logs)
+--   19.  SEED DATA
+--   20.  VALIDATION QUERIES
 --
 -- =============================================================================
 

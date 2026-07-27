@@ -12,6 +12,7 @@ function RemoteCheckin() {
   const [photoBlob, setPhotoBlob] = useState(null);
   const [registerForm, setRegisterForm] = useState(null); // null | { name: '' }
   const [registerDone, setRegisterDone] = useState(false);
+  const [registerError, setRegisterError] = useState('');
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -25,6 +26,7 @@ function RemoteCheckin() {
   function handleCheckin() {
     setStatus('loading');
     setError('');
+    setPhotoBlob(null);
     if (!navigator.geolocation) {
       setStatus('error');
       setError('Trình duyệt không hỗ trợ định vị GPS');
@@ -62,7 +64,14 @@ function RemoteCheckin() {
       return;
     }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob((blob) => setPhotoBlob(blob), 'image/jpeg');
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setStatus('error');
+        setError('Không chụp được ảnh, vui lòng thử lại');
+        return;
+      }
+      setPhotoBlob(blob);
+    }, 'image/jpeg');
   }
 
   function stopCamera() {
@@ -84,6 +93,7 @@ function RemoteCheckin() {
   }
 
   async function submitRegisterLocation() {
+    setRegisterError('');
     try {
       await postRegisterLocation({
         name: registerForm.name,
@@ -91,9 +101,8 @@ function RemoteCheckin() {
         longitude: position.longitude,
       });
       setRegisterDone(true);
-    } catch {
-      // best-effort UI only -- registration failure doesn't block the already-recorded check-in
-      setRegisterDone(true);
+    } catch (err) {
+      setRegisterError(err.response?.data?.error?.message || 'Không gửi đăng ký được, vui lòng thử lại');
     }
   }
 
@@ -131,7 +140,9 @@ function RemoteCheckin() {
             </div>
             <div className="text-xs text-ink-400">Giờ vào: {formatTime(result.check_in_time) || '—'}</div>
             <div className="text-xs text-ink-400">Giờ ra: {formatTime(result.check_out_time) || '—'}</div>
-            <div className="text-xs text-ink-400 mb-3">Cách địa điểm gần nhất: {result.distance_meters}m</div>
+            {result.distance_meters != null && (
+              <div className="text-xs text-ink-400 mb-3">Cách địa điểm gần nhất: {result.distance_meters}m</div>
+            )}
 
             {result.review_status === 'pending' && !registerDone && (
               <div className="bg-warning-tint text-[#8A6D1A] rounded-lg p-3 text-[13px] mb-3">
@@ -150,6 +161,7 @@ function RemoteCheckin() {
               <div className="flex flex-col gap-2">
                 <Input label="Tên địa điểm" value={registerForm.name} onChange={(e) => setRegisterForm({ name: e.target.value })} />
                 <Button variant="primary" onClick={submitRegisterLocation}>Gửi đăng ký</Button>
+                {registerError && <div className="text-[13px] text-danger">{registerError}</div>}
               </div>
             )}
 

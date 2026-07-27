@@ -52,6 +52,31 @@ async def test_employee_registers_location_stays_pending(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_register_location_rejects_when_allow_remote_false(client, db_session):
+    emp_id = str(uuid.uuid4())
+    email = "noremote@company.com"
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, allow_remote, is_active) "
+            "VALUES (:id, 'No Remote', :email, :hash, 'EMPLOYEE', false, true)"
+        ),
+        {"id": emp_id, "email": email, "hash": hash_password("Secret@123")},
+    )
+    await db_session.commit()
+    resp = await client.post("/api/auth/login", json={"email": email, "password": "Secret@123"})
+    token = resp.json()["data"]["access_token"]
+
+    response = await client.post(
+        "/api/attendance/register-location",
+        json={"name": "X", "latitude": 16.0, "longitude": 108.0},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "REMOTE_NOT_ALLOWED"
+
+
+@pytest.mark.asyncio
 async def test_employee_cannot_create_via_hr_route(client, db_session):
     token, _ = await _login_as(client, db_session, "emp2@company.com", role="EMPLOYEE")
 

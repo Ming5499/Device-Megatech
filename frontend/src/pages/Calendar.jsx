@@ -4,7 +4,7 @@ import { useAttendanceCalendar } from '../hooks/useAttendanceCalendar';
 import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useEmployees } from '../hooks/useEmployees';
-import { getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
+import { getAttendanceDetail, patchAttendanceRecord, patchAttendanceReview } from '../api/attendance';
 import AttendanceDetailModal from '../components/AttendanceDetailModal';
 import { STATUS_META } from '../lib/statusMeta';
 
@@ -67,6 +67,13 @@ function Calendar() {
     } catch (err) {
       setSaveError(err.response?.data?.error?.message || 'Không lưu được thay đổi');
     }
+  }
+
+  async function handleReview(recordId, reviewStatus) {
+    await patchAttendanceReview(recordId, reviewStatus);
+    const d = await getAttendanceDetail(recordId);
+    setDetail(d);
+    refetch();
   }
 
   if (loading || !data) return <div className="text-sm text-ink-400">Đang tải...</div>;
@@ -137,6 +144,7 @@ function Calendar() {
         detail={detail}
         onClose={closeModal}
         onSave={handleSave}
+        onReview={handleReview}
         saveError={saveError}
       />
     </div>

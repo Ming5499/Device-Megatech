@@ -6,12 +6,13 @@ vi.mock('../api/attendance', () => ({
   getCalendar: vi.fn(),
   getAttendanceDetail: vi.fn(),
   patchAttendanceRecord: vi.fn(),
+  patchAttendanceReview: vi.fn(),
 }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/shifts', () => ({ getShifts: vi.fn() }));
 vi.mock('../api/employees', () => ({ getEmployees: vi.fn() }));
 
-import { getCalendar, getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
+import { getCalendar, getAttendanceDetail, patchAttendanceRecord, patchAttendanceReview } from '../api/attendance';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getEmployees } from '../api/employees';
@@ -90,5 +91,32 @@ describe('Calendar', () => {
         check_in_time: new Date(originalCheckIn).toISOString(),
       }));
     });
+  });
+
+  it('approves a pending remote record via the Duyệt button (regression: onReview was previously unwired on this page)', async () => {
+    getCalendar.mockResolvedValue({
+      month: 7,
+      year: 2026,
+      working_days: [1],
+      employees: [
+        { id: 'e3', full_name: 'Remote Emp', department: 'IT', shift: 'Ca sáng', calendar: { '2026-07-01': { id: 'r3', status: 'incomplete' } } },
+      ],
+    });
+    getAttendanceDetail.mockResolvedValue({
+      id: 'r3', employee: { id: 'e3', full_name: 'Remote Emp' }, shift: { name: 'Ca sáng', start_time: '08:00', end_time: '17:00' },
+      date: '2026-07-01', check_in_time: '2026-07-01T01:10:00+00:00', check_out_time: null, status: 'incomplete', type: 'remote',
+      device: null, note: '', location: null, review_status: 'pending', check_in_photo_url: null, check_out_photo_url: null,
+    });
+    patchAttendanceReview.mockResolvedValue({ review_status: 'approved' });
+
+    render(<Calendar />);
+    await screen.findByText('Remote Emp');
+    // Index 1 is the grid cell badge (legend renders first in DOM order).
+    fireEvent.click(screen.getAllByText('!')[1]);
+
+    expect(await screen.findByText('Chi tiết chấm công')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Duyệt' }));
+
+    await waitFor(() => expect(patchAttendanceReview).toHaveBeenCalledWith('r3', 'approved'));
   });
 });

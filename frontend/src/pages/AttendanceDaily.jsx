@@ -46,6 +46,7 @@ function AttendanceDaily() {
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailSaveError, setDetailSaveError] = useState('');
+  const [reviewError, setReviewError] = useState('');
 
   function openCreate() {
     setForm(EMPTY_MANUAL);
@@ -59,6 +60,7 @@ function AttendanceDaily() {
     const d = await getAttendanceDetail(recordId);
     setDetail(d);
     setDetailSaveError('');
+    setReviewError('');
   }
 
   function closeDetail() {
@@ -67,10 +69,15 @@ function AttendanceDaily() {
   }
 
   async function handleReview(recordId, reviewStatus) {
-    await patchAttendanceReview(recordId, reviewStatus);
-    const d = await getAttendanceDetail(recordId);
-    setDetail(d);
-    refetch();
+    setReviewError('');
+    try {
+      await patchAttendanceReview(recordId, reviewStatus);
+      const d = await getAttendanceDetail(recordId);
+      setDetail(d);
+      refetch();
+    } catch (err) {
+      setReviewError(err.response?.data?.error?.message || 'Không cập nhật được trạng thái duyệt');
+    }
   }
 
   async function saveDetail(payload) {
@@ -198,7 +205,7 @@ function AttendanceDaily() {
         onClose={closeDetail}
         onSave={saveDetail}
         onReview={handleReview}
-        saveError={detailSaveError}
+        saveError={detailSaveError || reviewError}
       />
     </div>
   );

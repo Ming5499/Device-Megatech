@@ -52,4 +52,16 @@ describe('CheckinLocationsPanel', () => {
       )
     );
   });
+
+  it('disables submit and does not create a (0,0) location when latitude/longitude are left blank', async () => {
+    // Regression: Number('') === 0 used to silently create an approved location at (0°, 0°).
+    render(<CheckinLocationsPanel />);
+    await screen.findByText('Khách hàng ABC');
+
+    fireEvent.change(screen.getByLabelText('Tên địa điểm'), { target: { value: 'Kho Thiếu Toạ Độ' } });
+    expect(screen.getByRole('button', { name: 'Thêm địa điểm' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm địa điểm' }));
+    expect(createCheckinLocation).not.toHaveBeenCalled();
+  });
 });

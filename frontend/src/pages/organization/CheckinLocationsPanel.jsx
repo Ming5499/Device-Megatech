@@ -20,8 +20,16 @@ function CheckinLocationsPanel() {
   const [saveError, setSaveError] = useState('');
   const [actionError, setActionError] = useState('');
 
+  // Guard against Number('') === 0 silently creating an approved location at (0°, 0°) --
+  // an empty coordinate field must block submit, not be coerced into a "real" value.
+  const hasEmptyRequiredField = form.name.trim() === '' || form.latitude === '' || form.longitude === '';
+
   async function submit() {
     setSaveError('');
+    if (hasEmptyRequiredField) {
+      setSaveError('Vui lòng nhập đầy đủ Tên, Vĩ độ và Kinh độ');
+      return;
+    }
     try {
       await createCheckinLocation({
         name: form.name,
@@ -57,7 +65,7 @@ function CheckinLocationsPanel() {
           <Input label="Kinh độ (lng)" value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} />
         </div>
         <div className="flex justify-end">
-          <Button variant="primary" onClick={submit}>Thêm địa điểm</Button>
+          <Button variant="primary" onClick={submit} disabled={hasEmptyRequiredField}>Thêm địa điểm</Button>
         </div>
         {saveError && <div className="text-[13px] text-danger mt-2">{saveError}</div>}
       </div>
