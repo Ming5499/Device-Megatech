@@ -11,9 +11,10 @@ from app.models.attendance_record import AttendanceRecord
 from app.models.audit_log import AuditLog
 from app.models.kiosk_token import KioskToken
 from app.models.visitor_log import VisitorLog
+from app.models.checkin_location import CheckinLocation
 
 __all__ = [
     "Company", "Office", "Shift", "Department", "Employee", "RefreshToken",
     "Device", "DeviceEvent", "DeviceCommand", "AttendanceRecord", "AuditLog",
-    "KioskToken", "VisitorLog",
+    "KioskToken", "VisitorLog", "CheckinLocation",
 ]

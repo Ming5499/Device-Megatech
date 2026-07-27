@@ -18,13 +18,14 @@
 --    8.  device_events
 --    9.  device_commands
 --   10.  attendance_records
---   11.  kiosk_tokens
---   12.  visitor_logs         (added 2026-07-18, xem docs/decisions.md)
---   13.  refresh_tokens
---   14.  audit_logs
---   15.  INDEXES
---   16.  TRIGGERS             (auto-update updated_at)
---   17.  SEED DATA
+--   11.  checkin_locations    (added 2026-07-27, xem docs/decisions.md)
+--   12.  kiosk_tokens
+--   13.  visitor_logs         (added 2026-07-18, xem docs/decisions.md)
+--   14.  refresh_tokens
+--   15.  audit_logs
+--   16.  INDEXES
+--   17.  TRIGGERS             (auto-update updated_at)
+--   18.  SEED DATA
 --
 -- =============================================================================
 
@@ -325,6 +326,12 @@ CREATE TABLE attendance_records (
     check_in_lat        DECIMAL(10,8),
     check_in_lng        DECIMAL(11,8),
     check_in_accuracy   DECIMAL(8,2),
+    check_out_lat        DECIMAL(10,8),
+    check_out_lng        DECIMAL(11,8),
+    check_out_accuracy   DECIMAL(8,2),
+    review_status        VARCHAR(20),
+    check_in_photo_url   TEXT,
+    check_out_photo_url  TEXT,
     source_event_id     UUID         REFERENCES device_events(id) ON DELETE SET NULL,
     note                TEXT,
     created_by          UUID         REFERENCES employees(id) ON DELETE SET NULL,
@@ -347,6 +354,12 @@ CREATE TABLE attendance_records (
     ),
     CONSTRAINT chk_attendance_gps CHECK (
         (check_in_lat IS NULL) = (check_in_lng IS NULL)
+    ),
+    CONSTRAINT chk_attendance_gps_out CHECK (
+        (check_out_lat IS NULL) = (check_out_lng IS NULL)
+    ),
+    CONSTRAINT chk_attendance_review_status CHECK (
+        review_status IS NULL OR review_status IN ('pending', 'approved', 'rejected')
     )
 );
 
@@ -357,10 +370,41 @@ COMMENT ON COLUMN attendance_records.type         IS 'onsite: qua thiết bị |
 COMMENT ON COLUMN attendance_records.source_event_id IS 'device_event gốc nếu từ thiết bị. NULL nếu remote hoặc manual.';
 COMMENT ON COLUMN attendance_records.created_by   IS 'NULL = từ thiết bị hoặc GPS. UUID = HR/Director nhập tay.';
 COMMENT ON COLUMN attendance_records.check_in_accuracy IS 'Độ chính xác GPS (mét). Chỉ có khi type=remote.';
+COMMENT ON COLUMN attendance_records.review_status IS 'Chỉ dùng khi type=remote. NULL cho onsite/manual. pending = ngoài bán kính mọi địa điểm hợp lệ ở lần vào HOẶC ra, chờ HR duyệt qua PATCH /api/attendance/{id}/review. approved = trong bán kính cả 2 lần (hoặc HR duyệt tay). rejected = HR từ chối tay (thêm 2026-07-27, xem docs/decisions.md).';
+COMMENT ON COLUMN attendance_records.check_in_photo_url  IS 'Selfie bắt buộc lúc remote check-in. NULL cho onsite/manual.';
+COMMENT ON COLUMN attendance_records.check_out_photo_url IS 'Selfie bắt buộc lúc remote check-out. NULL cho onsite/manual.';
 
 
 -- =============================================================================
--- 11. KIOSK_TOKENS
+-- 11. CHECKIN_LOCATIONS  (added 2026-07-27, xem docs/decisions.md)
+--  Địa điểm hợp lệ bổ sung cho remote check-in, ngoài các offices đang active.
+--  approval_status='pending' KHÔNG được tính vào bán kính hợp lệ cho tới khi
+--  HR duyệt qua PATCH /api/checkin-locations/{id} -- tránh lặp lại lỗi bảo mật
+--  đã phát hiện ở hệ thống tham khảo (docs/zkteco/ATTENDANCE_SUITE_REVIEW.md
+--  mục 4.3: tự đăng ký có hiệu lực ngay lập tức cho toàn công ty).
+-- =============================================================================
+
+CREATE TABLE checkin_locations (
+    id               UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    name             VARCHAR(255) NOT NULL,
+    address          TEXT,
+    latitude         DECIMAL(10,8) NOT NULL,
+    longitude        DECIMAL(11,8) NOT NULL,
+    approval_status  VARCHAR(20)  NOT NULL DEFAULT 'pending',
+    created_by       UUID         REFERENCES employees(id) ON DELETE SET NULL,
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_checkin_locations_approval_status CHECK (
+        approval_status IN ('pending', 'approved', 'rejected')
+    )
+);
+
+COMMENT ON TABLE  checkin_locations              IS 'Địa điểm hợp lệ bổ sung (văn phòng khác hoặc khách hàng) cho remote check-in. Dùng chung company.gps_radius_meters, không có bán kính riêng.';
+COMMENT ON COLUMN checkin_locations.created_by    IS 'NULL nếu HR/Director tạo tay (auto approved). UUID nếu nhân viên tự đăng ký (mặc định pending).';
+COMMENT ON COLUMN checkin_locations.approval_status IS 'pending: chờ duyệt, chưa tính vào bán kính hợp lệ | approved: HR đã duyệt, tính vào bán kính | rejected: HR từ chối.';
+
+-- =============================================================================
+-- 12. KIOSK_TOKENS
 --  Token màn hình bảo vệ tại cổng. Không hết hạn. IT Admin tạo 1 lần.
 -- =============================================================================
 
@@ -384,7 +428,7 @@ COMMENT ON COLUMN kiosk_tokens.last_used_at IS 'Cập nhật mỗi lần kiosk g
 
 
 -- =============================================================================
--- 12. VISITOR_LOGS  (added 2026-07-18, xem docs/decisions.md gap #2)
+-- 13. VISITOR_LOGS  (added 2026-07-18, xem docs/decisions.md gap #2)
 --  Log khách vãng lai đăng ký thủ công tại kiosk. KHÔNG tạo attendance_record.
 --  NV quên thẻ dùng luồng khác: bảo vệ chọn NV có sẵn -> tạo attendance_records
 --  type='manual' trực tiếp (xác thực bằng kiosk_token), không qua bảng này.
@@ -408,7 +452,7 @@ COMMENT ON COLUMN visitor_logs.id_number      IS 'CCCD/CMND khách, nhập tay b
 
 
 -- =============================================================================
--- 13. REFRESH_TOKENS
+-- 14. REFRESH_TOKENS
 --  JWT Refresh Token store. Lưu để có thể revoke on logout.
 -- =============================================================================
 
@@ -434,7 +478,7 @@ COMMENT ON COLUMN refresh_tokens.expires_at  IS 'Hết hạn sau 7 ngày. Cron j
 
 
 -- =============================================================================
--- 14. AUDIT_LOGS
+-- 15. AUDIT_LOGS
 --  Lịch sử thay đổi thủ công attendance_records. Immutable.
 --  App user KHÔNG có UPDATE/DELETE privilege trên bảng này.
 -- =============================================================================
@@ -468,7 +512,7 @@ COMMENT ON COLUMN audit_logs.new_values IS 'Snapshot sau thay đổi. NULL nếu
 
 
 -- =============================================================================
--- 15. INDEXES
+-- 16. INDEXES
 -- =============================================================================
 
 -- ── attendance_records ────────────────────────────────────────────────────────
@@ -550,7 +594,7 @@ CREATE INDEX idx_visitorlog_device_time
     ON visitor_logs (device_id, created_at DESC);
 
 -- =============================================================================
--- 16. TRIGGERS — auto-update updated_at
+-- 17. TRIGGERS — auto-update updated_at
 -- =============================================================================
 
 CREATE TRIGGER trg_companies_updated_at
@@ -583,7 +627,7 @@ CREATE TRIGGER trg_attendance_updated_at
 
 
 -- =============================================================================
--- 17. SECURITY — Revoke quyền nguy hiểm trên audit_logs
+-- 18. SECURITY — Revoke quyền nguy hiểm trên audit_logs
 -- =============================================================================
 
 -- Thay 'fuwa_app' bằng username thực tế của application user
@@ -591,7 +635,7 @@ CREATE TRIGGER trg_attendance_updated_at
 
 
 -- =============================================================================
--- 18. SEED DATA — Dữ liệu ban đầu cho installation mới
+-- 19. SEED DATA — Dữ liệu ban đầu cho installation mới
 -- =============================================================================
 
 -- ─── BƯỚC 1: Company ─────────────────────────────────────────────────────────
@@ -663,7 +707,7 @@ INSERT INTO employees (
 
 
 -- =============================================================================
--- 19. VALIDATION QUERIES — Chạy sau khi tạo schema để kiểm tra
+-- 20. VALIDATION QUERIES — Chạy sau khi tạo schema để kiểm tra
 -- =============================================================================
 
 -- Kiểm tra tất cả bảng đã được tạo:
@@ -687,7 +731,7 @@ INSERT INTO employees (
 -- =============================================================================
 -- END OF SCHEMA
 -- =============================================================================
--- Tables      : 13 (added visitor_logs 2026-07-18, xem docs/decisions.md)
+-- Tables      : 14 (added visitor_logs 2026-07-18, added checkin_locations 2026-07-27, xem docs/decisions.md)
 -- Indexes     : 15 (gồm 3 PARTIAL indexes)
 -- Triggers    : 7 (auto updated_at)
 -- Constraints : 25+ (PK, FK, UNIQUE, CHECK)
