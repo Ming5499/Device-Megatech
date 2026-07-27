@@ -14,14 +14,18 @@ function mockCamera() {
   global.navigator.mediaDevices = {
     getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track] }),
   };
+  return track;
 }
 
 describe('RemoteCheckin', () => {
+  let cameraTrack;
+
   beforeEach(() => {
     vi.clearAllMocks();
     global.navigator.geolocation = { getCurrentPosition: vi.fn() };
-    mockCamera();
+    cameraTrack = mockCamera();
     // jsdom has no real <video>/<canvas> pixel pipeline -- stub the capture output.
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage: vi.fn() }));
     HTMLCanvasElement.prototype.toBlob = vi.fn((cb) => cb(new Blob(['fake'], { type: 'image/jpeg' })));
   });
 
@@ -90,6 +94,22 @@ describe('RemoteCheckin', () => {
       )
     );
     expect(await screen.findByText(/Đã gửi, chờ HR duyệt/)).toBeInTheDocument();
+  });
+
+  it('shows the backend error message when the API call fails, allows retry, and stops the camera', async () => {
+    postRemoteCheckin.mockRejectedValue({
+      response: { data: { error: { code: 'LOCATION_TOO_FAR', message: 'Vị trí cách cơ sở 523m, giới hạn 100m' } } },
+    });
+
+    render(<RemoteCheckin />);
+    checkinAndOpenCamera();
+    await screen.findByRole('button', { name: 'Chụp ảnh' });
+    fireEvent.click(screen.getByRole('button', { name: 'Chụp ảnh' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Gửi' }));
+
+    expect(await screen.findByText('Vị trí cách cơ sở 523m, giới hạn 100m')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chấm công' })).toBeInTheDocument();
+    expect(cameraTrack.stop).toHaveBeenCalled();
   });
 
   it('shows an error message when geolocation permission is denied', async () => {

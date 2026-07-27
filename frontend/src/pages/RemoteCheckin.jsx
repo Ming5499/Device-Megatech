@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '../components/forms/Button';
 import Input from '../components/forms/Input';
 import { postRemoteCheckin, postRegisterLocation } from '../api/attendance';
@@ -15,6 +15,12 @@ function RemoteCheckin() {
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
 
   function handleCheckin() {
     setStatus('loading');
@@ -49,11 +55,13 @@ function RemoteCheckin() {
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth || 320;
     canvas.height = video.videoHeight || 240;
-    // jsdom's canvas has no native rendering backend in this test environment,
-    // so getContext('2d') returns null there -- guard rather than assume a
-    // browser-grade 2d context is always available.
     const ctx = canvas.getContext('2d');
-    if (ctx) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    if (!ctx) {
+      setStatus('error');
+      setError('Không chụp được ảnh, vui lòng thử lại');
+      return;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     canvas.toBlob((blob) => setPhotoBlob(blob), 'image/jpeg');
   }
 
@@ -69,6 +77,7 @@ function RemoteCheckin() {
       setStatus('done');
       stopCamera();
     } catch (err) {
+      stopCamera();
       setStatus('error');
       setError(err.response?.data?.error?.message || 'Không chấm công được, vui lòng thử lại');
     }
@@ -94,7 +103,7 @@ function RemoteCheckin() {
         <div className="text-2xl font-display font-extrabold text-primary mb-1">FUWA AMS</div>
         <div className="text-sm text-ink-400 mb-6">Chấm công từ xa</div>
 
-        {status === 'idle' && (
+        {(status === 'idle' || status === 'error') && (
           <Button variant="primary" size="lg" onClick={handleCheckin}>Chấm công</Button>
         )}
         {status === 'loading' && <div className="text-sm text-ink-400">Đang xử lý...</div>}
