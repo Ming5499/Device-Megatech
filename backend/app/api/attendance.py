@@ -1,11 +1,11 @@
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_employee, require_role
 from app.db.deps import get_db
-from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate, RemoteCheckinRequest
+from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate
 from app.schemas.checkin_location import RegisterLocationRequest
 from app.schemas.common import success_response
 from app.services import attendance_service
@@ -99,12 +99,15 @@ async def post_manual(
 
 @router.post("/remote-checkin")
 async def post_remote_checkin(
-    payload: RemoteCheckinRequest,
+    latitude: float = Form(...),
+    longitude: float = Form(...),
+    accuracy: float | None = Form(default=None),
+    photo: UploadFile = File(...),
     current: dict = Depends(get_current_employee),
     db: AsyncSession = Depends(get_db),
 ):
     result = await attendance_service.remote_checkin(
-        db, current["id"], payload.latitude, payload.longitude, payload.accuracy
+        db, current["id"], latitude, longitude, accuracy, photo
     )
     return success_response(result)
 

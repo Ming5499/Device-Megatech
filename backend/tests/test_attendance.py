@@ -3,11 +3,9 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import text
 
 from app.core.security import hash_password
-from app.schemas.attendance import RemoteCheckinRequest
 from app.services import attendance_service
 
 
@@ -671,11 +669,6 @@ def test_resolve_gps_radius_falls_back_to_company_when_office_radius_is_null():
     assert attendance_service.resolve_gps_radius(office, company) == 100
 
 
-def test_remote_checkin_request_requires_latitude_and_longitude():
-    with pytest.raises(ValidationError):
-        RemoteCheckinRequest(accuracy=10.0)
-
-
 async def _insert_company(db_session, gps_radius_meters=100):
     company_id = str(uuid.uuid4())
     await db_session.execute(
@@ -723,8 +716,25 @@ async def _login_remote_employee(client, email):
     return resp.json()["data"]["access_token"]
 
 
+import io
+
+from PIL import Image
+
+
+def _fake_selfie() -> io.BytesIO:
+    buf = io.BytesIO()
+    Image.new("RGB", (10, 10), color="red").save(buf, format="JPEG")
+    buf.seek(0)
+    return buf
+
+
+def _selfie_upload_file():
+    from fastapi import UploadFile
+    return UploadFile(filename="selfie.jpg", file=_fake_selfie())
+
+
 @pytest.mark.asyncio
-async def test_remote_checkin_creates_record_within_radius(client, db_session):
+async def test_remote_checkin_creates_record_when_near_office(client, db_session):
     await _insert_company(db_session, gps_radius_meters=100)
     shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
     office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208)
@@ -733,36 +743,185 @@ async def test_remote_checkin_creates_record_within_radius(client, db_session):
 
     response = await client.post(
         "/api/attendance/remote-checkin",
-        json={"latitude": 16.0678, "longitude": 108.2208, "accuracy": 10.0},
+        data={"latitude": "16.0678", "longitude": "108.2208", "accuracy": "10.0"},
+        files={"photo": ("selfie.jpg", _fake_selfie(), "image/jpeg")},
         headers={"Authorization": f"Bearer {token}"},
     )
 
     assert response.status_code == 200
     body = response.json()["data"]
     assert body["action"] == "check_in"
-    assert body["check_in_time"] is not None
-    assert body["check_out_time"] is None
     assert body["distance_meters"] == 0
-    assert body["office"] == "Test Office"
+    assert body["matched_location"] == {"name": "Test Office", "type": "office"}
+    assert body["review_status"] == "approved"
 
 
 @pytest.mark.asyncio
-async def test_remote_checkin_second_call_checks_out(client, db_session):
+async def test_remote_checkin_out_of_range_still_creates_record_as_pending(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=100)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+
+    # ~0.01 degree latitude difference is ~1113m away -- well outside a 100m radius.
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0778", "longitude": "108.2208"},
+        files={"photo": ("selfie.jpg", _fake_selfie(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["review_status"] == "pending"
+    assert body["matched_location"] is None
+    assert body["distance_meters"] > 100
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_matches_any_active_office_not_just_assigned(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    assigned_office_id = await _insert_office(db_session, latitude=10.0, longitude=106.0)
+    other_office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208)
+    _, email = await _insert_remote_employee(db_session, shift_id, assigned_office_id)
+    token = await _login_remote_employee(client, email)
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("selfie.jpg", _fake_selfie(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["review_status"] == "approved"
+    assert body["distance_meters"] == 0
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_ignores_office_without_coordinates(client, db_session):
+    # OFFICE_NO_COORDINATES used to be a hard error (single-office matching); now that matching
+    # is company-wide, an office with no lat/lng is simply excluded from the candidate set.
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=None, longitude=None)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("selfie.jpg", _fake_selfie(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["review_status"] == "pending"
+    assert response.json()["data"]["matched_location"] is None
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_matches_approved_checkin_location(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id=None)
+    token = await _login_remote_employee(client, email)
+    hr_token, _ = await _login_as(client, db_session, "hr_loc@company.com", role="HR")
+    await client.post(
+        "/api/checkin-locations",
+        json={"name": "Khách hàng ABC", "latitude": 16.0678, "longitude": 108.2208},
+        headers={"Authorization": f"Bearer {hr_token}"},
+    )
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("selfie.jpg", _fake_selfie(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["matched_location"] == {"name": "Khách hàng ABC", "type": "checkin_location"}
+    assert body["review_status"] == "approved"
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_ignores_pending_checkin_location(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id=None)
+    token = await _login_remote_employee(client, email)
+    await client.post(
+        "/api/attendance/register-location",
+        json={"name": "Chưa duyệt", "latitude": 16.0678, "longitude": 108.2208},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("selfie.jpg", _fake_selfie(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["review_status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_second_call_checks_out_and_saves_checkout_gps(client, db_session):
     await _insert_company(db_session)
     shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
     office_id = await _insert_office(db_session)
     _, email = await _insert_remote_employee(db_session, shift_id, office_id)
     token = await _login_remote_employee(client, email)
     headers = {"Authorization": f"Bearer {token}"}
-    payload = {"latitude": 16.0678, "longitude": 108.2208}
+    form = {"latitude": "16.0678", "longitude": "108.2208"}
 
-    await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
-    response = await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
+    await client.post("/api/attendance/remote-checkin", data=form, files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")}, headers=headers)
+    response = await client.post("/api/attendance/remote-checkin", data=form, files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")}, headers=headers)
 
     assert response.status_code == 200
     body = response.json()["data"]
     assert body["action"] == "check_out"
-    assert body["check_out_time"] is not None
+    assert body["review_status"] == "approved"
+
+    record_id = body["id"]
+    row = (await db_session.execute(
+        text("SELECT check_out_lat, check_out_photo_url FROM attendance_records WHERE id = :id"), {"id": record_id}
+    )).one()
+    assert row.check_out_lat is not None
+    assert row.check_out_photo_url is not None
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_checkout_out_of_range_downgrades_to_pending(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=100)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers=headers,
+    )
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0778", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["review_status"] == "pending"
 
 
 @pytest.mark.asyncio
@@ -773,11 +932,12 @@ async def test_remote_checkin_third_call_returns_409(client, db_session):
     _, email = await _insert_remote_employee(db_session, shift_id, office_id)
     token = await _login_remote_employee(client, email)
     headers = {"Authorization": f"Bearer {token}"}
-    payload = {"latitude": 16.0678, "longitude": 108.2208}
+    form = {"latitude": "16.0678", "longitude": "108.2208"}
+    files = {"photo": ("s.jpg", _fake_selfie(), "image/jpeg")}
 
-    await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
-    await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
-    response = await client.post("/api/attendance/remote-checkin", json=payload, headers=headers)
+    await client.post("/api/attendance/remote-checkin", data=form, files=files, headers=headers)
+    await client.post("/api/attendance/remote-checkin", data=form, files=files, headers=headers)
+    response = await client.post("/api/attendance/remote-checkin", data=form, files=files, headers=headers)
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "ALREADY_CHECKED_OUT"
@@ -793,7 +953,8 @@ async def test_remote_checkin_rejects_when_allow_remote_false(client, db_session
 
     response = await client.post(
         "/api/attendance/remote-checkin",
-        json={"latitude": 16.0678, "longitude": 108.2208},
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
         headers={"Authorization": f"Bearer {token}"},
     )
 
@@ -802,66 +963,30 @@ async def test_remote_checkin_rejects_when_allow_remote_false(client, db_session
 
 
 @pytest.mark.asyncio
-async def test_remote_checkin_rejects_location_too_far(client, db_session):
-    await _insert_company(db_session, gps_radius_meters=100)
-    shift_id = await _insert_shift(db_session)
-    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=100)
-    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
-    token = await _login_remote_employee(client, email)
-
-    # ~0.01 degree latitude difference is ~1113m away — well outside a 100m radius.
-    response = await client.post(
-        "/api/attendance/remote-checkin",
-        json={"latitude": 16.0778, "longitude": 108.2208},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-
-    assert response.status_code == 403
-    body = response.json()["error"]
-    assert body["code"] == "LOCATION_TOO_FAR"
-    assert body["details"]["limit_meters"] == 100
-
-
-@pytest.mark.asyncio
-async def test_remote_checkin_rejects_when_no_office_assigned(client, db_session):
+async def test_remote_checkin_rejects_invalid_photo(client, db_session):
     await _insert_company(db_session)
     shift_id = await _insert_shift(db_session)
-    _, email = await _insert_remote_employee(db_session, shift_id, office_id=None)
+    office_id = await _insert_office(db_session)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
     token = await _login_remote_employee(client, email)
 
     response = await client.post(
         "/api/attendance/remote-checkin",
-        json={"latitude": 16.0678, "longitude": 108.2208},
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("not-image.txt", io.BytesIO(b"hello"), "text/plain")},
         headers={"Authorization": f"Bearer {token}"},
     )
 
-    assert response.status_code == 404
-    assert response.json()["error"]["code"] == "OFFICE_NOT_ASSIGNED"
-
-
-@pytest.mark.asyncio
-async def test_remote_checkin_rejects_when_office_has_no_coordinates(client, db_session):
-    await _insert_company(db_session, gps_radius_meters=100)
-    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
-    office_id = await _insert_office(db_session, latitude=None, longitude=None)
-    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
-    token = await _login_remote_employee(client, email)
-
-    resp = await client.post(
-        "/api/attendance/remote-checkin",
-        json={"latitude": 16.0678, "longitude": 108.2208, "accuracy": 10},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert resp.status_code == 404
-    assert resp.json()["error"]["code"] == "OFFICE_NO_COORDINATES"
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_FILE"
 
 
 @pytest.mark.asyncio
 async def test_remote_checkin_overnight_checkout_updates_previous_day_record(client, db_session):
     # Calls the service function directly (bypassing the HTTP layer) because remote_checkin
-    # always uses real wall-clock time for check-in/check-out via the API — there is no way
+    # always uses real wall-clock time for check-in/check-out via the API -- there is no way
     # to make two live HTTP calls land on different calendar days within a fast test. `now`
-    # is a test-only seam (see this task's Interfaces note); the route never passes it.
+    # is a test-only seam; the route never passes it.
     await _insert_company(db_session)
     shift_id = await _insert_shift(db_session, start="20:00", end="08:00", tolerance=15, is_overnight=True)
     office_id = await _insert_office(db_session)
@@ -870,8 +995,8 @@ async def test_remote_checkin_overnight_checkout_updates_previous_day_record(cli
     checkin_at = datetime(2026, 7, 20, 13, 5, tzinfo=timezone.utc)  # 20:05 VN on 2026-07-20
     checkout_at = datetime(2026, 7, 21, 0, 50, tzinfo=timezone.utc)  # 07:50 VN on 2026-07-21
 
-    await attendance_service.remote_checkin(db_session, emp_id, 16.0678, 108.2208, None, now=checkin_at)
-    result = await attendance_service.remote_checkin(db_session, emp_id, 16.0678, 108.2208, None, now=checkout_at)
+    await attendance_service.remote_checkin(db_session, emp_id, 16.0678, 108.2208, None, _selfie_upload_file(), now=checkin_at)
+    result = await attendance_service.remote_checkin(db_session, emp_id, 16.0678, 108.2208, None, _selfie_upload_file(), now=checkout_at)
 
     assert result["action"] == "check_out"
     rows = (await db_session.execute(

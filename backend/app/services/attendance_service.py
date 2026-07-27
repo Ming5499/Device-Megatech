@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import Request
+from fastapi import Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import AppError
 from app.models.audit_log import AuditLog
 from app.models.attendance_record import AttendanceRecord
+from app.models.checkin_location import CheckinLocation
 from app.models.company import Company
 from app.models.department import Department
 from app.models.device import Device
@@ -18,6 +19,7 @@ from app.models.device_event import DeviceEvent
 from app.models.employee import Employee
 from app.models.office import Office
 from app.models.shift import Shift
+from app.services import upload_service
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -394,12 +396,37 @@ async def _find_attendance_record(db: AsyncSession, employee_id: str, shift_id: 
     return result.scalar_one_or_none()
 
 
+async def find_nearest_location(db: AsyncSession, latitude: float, longitude: float) -> tuple[float, dict | None]:
+    candidates: list[tuple[str, str, float, float]] = []
+
+    offices = (await db.execute(select(Office).where(Office.is_active == True))).scalars().all()  # noqa: E712
+    for o in offices:
+        if o.latitude is not None and o.longitude is not None:
+            candidates.append((o.name, "office", float(o.latitude), float(o.longitude)))
+
+    locations = (
+        await db.execute(select(CheckinLocation).where(CheckinLocation.approval_status == "approved"))
+    ).scalars().all()
+    for loc in locations:
+        candidates.append((loc.name, "checkin_location", float(loc.latitude), float(loc.longitude)))
+
+    if not candidates:
+        return float("inf"), None
+
+    name, loc_type, lat, lng = min(
+        candidates, key=lambda c: haversine_distance_meters(latitude, longitude, c[2], c[3])
+    )
+    distance = haversine_distance_meters(latitude, longitude, lat, lng)
+    return distance, {"name": name, "type": loc_type}
+
+
 async def remote_checkin(
     db: AsyncSession,
     employee_id: str,
     latitude: float,
     longitude: float,
     accuracy: float | None,
+    photo: UploadFile,
     now: datetime | None = None,
 ) -> dict:
     now = now or datetime.now(timezone.utc)
@@ -407,20 +434,13 @@ async def remote_checkin(
     employee = await db.get(Employee, employee_id)
     if not employee.allow_remote:
         raise AppError(403, "REMOTE_NOT_ALLOWED", "Tài khoản này không được phép chấm công remote")
-    if employee.office_id is None:
-        raise AppError(404, "OFFICE_NOT_ASSIGNED", "Nhân viên chưa được gán cơ sở")
 
-    office = await db.get(Office, employee.office_id)
-    if office.latitude is None or office.longitude is None:
-        raise AppError(404, "OFFICE_NO_COORDINATES", "Cơ sở chưa được cấu hình tọa độ GPS")
+    photo_url = await upload_service.validate_and_save_image(photo, f"attendance-selfies/{uuid.uuid4()}.jpg", "JPEG")
+
     company = (await db.execute(select(Company).limit(1))).scalar_one()
-    radius = resolve_gps_radius(office, company)
-    distance = haversine_distance_meters(latitude, longitude, float(office.latitude), float(office.longitude))
-    if distance > radius:
-        raise AppError(
-            403, "LOCATION_TOO_FAR", f"Vị trí cách cơ sở {round(distance)}m, giới hạn {radius}m",
-            {"distance_meters": round(distance), "limit_meters": radius},
-        )
+    radius = company.gps_radius_meters
+    distance, matched_location = await find_nearest_location(db, latitude, longitude)
+    in_range = distance <= radius
 
     shift = await db.get(Shift, employee.shift_id)
     today = now.astimezone(VN_TZ).date()
@@ -439,6 +459,8 @@ async def remote_checkin(
             id=uuid.uuid4(), employee_id=employee.id, shift_id=shift.id, date=today,
             check_in_time=now, type="remote", status=calculate_status(now, None, today, shift),
             check_in_lat=latitude, check_in_lng=longitude, check_in_accuracy=accuracy,
+            check_in_photo_url=photo_url,
+            review_status="approved" if in_range else "pending",
             created_at=now, updated_at=now,
         )
         db.add(record)
@@ -446,6 +468,14 @@ async def remote_checkin(
     elif record.check_out_time is None:
         record.check_out_time = now
         record.status = calculate_status(record.check_in_time, record.check_out_time, record.date, shift)
+        record.check_out_lat = latitude
+        record.check_out_lng = longitude
+        record.check_out_accuracy = accuracy
+        record.check_out_photo_url = photo_url
+        # A HR rejection is a deliberate human decision -- checkout re-evaluation only ever
+        # toggles between approved/pending, never overrides an existing 'rejected'.
+        if record.review_status != "rejected":
+            record.review_status = "approved" if (record.review_status == "approved" and in_range) else "pending"
         record.updated_at = now
         action = "check_out"
     else:
@@ -460,6 +490,12 @@ async def remote_checkin(
         existing = await _find_attendance_record(db, employee.id, shift.id, today)
         existing.check_out_time = now
         existing.status = calculate_status(existing.check_in_time, existing.check_out_time, existing.date, shift)
+        existing.check_out_lat = latitude
+        existing.check_out_lng = longitude
+        existing.check_out_accuracy = accuracy
+        existing.check_out_photo_url = photo_url
+        if existing.review_status != "rejected":
+            existing.review_status = "approved" if (existing.review_status == "approved" and in_range) else "pending"
         existing.updated_at = now
         record = existing
         action = "check_out"
@@ -472,6 +508,7 @@ async def remote_checkin(
         "action": action,
         "check_in_time": record.check_in_time.isoformat() if record.check_in_time else None,
         "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
-        "distance_meters": round(distance),
-        "office": office.name,
+        "distance_meters": round(distance) if distance != float("inf") else None,
+        "matched_location": matched_location if in_range else None,
+        "review_status": record.review_status,
     }
