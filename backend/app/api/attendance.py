@@ -6,8 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_employee, require_role
 from app.db.deps import get_db
 from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate, RemoteCheckinRequest
+from app.schemas.checkin_location import RegisterLocationRequest
 from app.schemas.common import success_response
 from app.services import attendance_service
+from app.services import checkin_location_service
 
 router = APIRouter(prefix="/api/attendance", tags=["attendance"])
 
@@ -105,3 +107,15 @@ async def post_remote_checkin(
         db, current["id"], payload.latitude, payload.longitude, payload.accuracy
     )
     return success_response(result)
+
+
+@router.post("/register-location")
+async def register_location(
+    payload: RegisterLocationRequest,
+    current: dict = Depends(get_current_employee),
+    db: AsyncSession = Depends(get_db),
+):
+    location = await checkin_location_service.register_location_by_employee(
+        db, current["id"], payload.name, payload.address, payload.latitude, payload.longitude
+    )
+    return success_response(checkin_location_service.to_location_out(location))

@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from app.api.attendance import router as attendance_router
 from app.api.auth import me_router, router as auth_router
+from app.api.checkin_locations import router as checkin_locations_router
 from app.api.dashboard import router as dashboard_router
 from app.api.departments import router as departments_router
 from app.api.devices import router as devices_router
@@ -39,6 +40,7 @@ app.include_router(me_router)
 app.include_router(employees_router)
 app.include_router(departments_router)
 app.include_router(offices_router)
+app.include_router(checkin_locations_router)
 app.include_router(shifts_router)
 app.include_router(devices_router)
 app.include_router(webhook_router)
