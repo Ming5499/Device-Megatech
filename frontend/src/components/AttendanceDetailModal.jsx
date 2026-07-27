@@ -4,7 +4,7 @@ import Button from './forms/Button';
 import AttendanceLocationMap from './AttendanceLocationMap';
 import { toLocalDatetimeInput, fromLocalDatetimeInput } from '../lib/time';
 
-function AttendanceDetailModal({ open, detail, onClose, onSave, saveError }) {
+function AttendanceDetailModal({ open, detail, onClose, onSave, onReview, saveError }) {
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [note, setNote] = useState('');
@@ -56,6 +56,22 @@ function AttendanceDetailModal({ open, detail, onClose, onSave, saveError }) {
             <input type="text" value={note} onChange={(e) => setNote(e.target.value)} className="px-3 py-2.5 rounded-lg border border-line text-[13.5px]" />
           </label>
           {detail.location && <AttendanceLocationMap location={detail.location} />}
+          {detail.type === 'remote' && (detail.check_in_photo_url || detail.check_out_photo_url) && (
+            <div className="flex gap-3">
+              {detail.check_in_photo_url && (
+                <img src={detail.check_in_photo_url} alt="Selfie check-in" className="w-20 h-20 object-cover rounded-lg border border-line" />
+              )}
+              {detail.check_out_photo_url && (
+                <img src={detail.check_out_photo_url} alt="Selfie check-out" className="w-20 h-20 object-cover rounded-lg border border-line" />
+              )}
+            </div>
+          )}
+          {detail.review_status === 'pending' && (
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={() => onReview(detail.id, 'approved')}>Duyệt</Button>
+              <Button variant="secondary" onClick={() => onReview(detail.id, 'rejected')}>Từ chối</Button>
+            </div>
+          )}
           {saveError && <div className="text-[13px] text-danger">{saveError}</div>}
         </div>
       )}

@@ -56,4 +56,34 @@ describe('AttendanceDetailModal', () => {
       }));
     });
   });
+
+  it('shows selfie photos and review actions when review_status is pending', async () => {
+    const onReview = vi.fn();
+    render(
+      <AttendanceDetailModal
+        open
+        detail={{
+          id: 'r1',
+          employee: { full_name: 'A' },
+          shift: { name: 'Ca 1' },
+          check_in_time: '2026-07-27T01:00:00+00:00',
+          check_out_time: null,
+          note: '',
+          location: null,
+          type: 'remote',
+          review_status: 'pending',
+          check_in_photo_url: '/uploads/attendance-selfies/a.jpg',
+          check_out_photo_url: null,
+        }}
+        onClose={() => {}}
+        onSave={() => {}}
+        onReview={onReview}
+        saveError=""
+      />
+    );
+
+    expect(screen.getByAltText('Selfie check-in')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
+    expect(onReview).toHaveBeenCalledWith('r1', 'approved');
+  });
 });

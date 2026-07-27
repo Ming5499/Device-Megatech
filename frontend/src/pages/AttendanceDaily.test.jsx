@@ -7,12 +7,13 @@ vi.mock('../api/attendance', () => ({
   postManualAttendance: vi.fn(),
   getAttendanceDetail: vi.fn(),
   patchAttendanceRecord: vi.fn(),
+  patchAttendanceReview: vi.fn(),
 }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
 vi.mock('../api/shifts', () => ({ getShifts: vi.fn() }));
 vi.mock('../api/employees', () => ({ getEmployees: vi.fn() }));
 
-import { getDailyAttendance, postManualAttendance, getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
+import { getDailyAttendance, postManualAttendance, getAttendanceDetail, patchAttendanceRecord, patchAttendanceReview } from '../api/attendance';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
 import { getEmployees } from '../api/employees';
@@ -77,5 +78,28 @@ describe('AttendanceDaily', () => {
     fireEvent.click(screen.getByText('Vang Mat B'));
     expect(getAttendanceDetail).not.toHaveBeenCalled();
     expect(screen.queryByText('Chi tiết chấm công')).not.toBeInTheDocument();
+  });
+
+  it('shows a review-status badge for remote rows and calls patchAttendanceReview on approve', async () => {
+    getDailyAttendance.mockResolvedValue({
+      rows: [
+        { id: 'r3', employee: { id: 'e3', full_name: 'Remote Emp', department: 'IT' }, shift: { name: 'Ca sáng', start_time: '08:00' }, date: '2026-07-22', check_in_time: '2026-07-22T01:10:00+00:00', check_out_time: null, status: 'incomplete', type: 'remote', review_status: 'pending' },
+      ],
+      meta: { total: 1, page: 1, per_page: 50 },
+    });
+    getAttendanceDetail.mockResolvedValue({
+      id: 'r3', employee: { id: 'e3', full_name: 'Remote Emp' }, shift: { name: 'Ca sáng', start_time: '08:00', end_time: '17:00' },
+      date: '2026-07-22', check_in_time: '2026-07-22T01:10:00+00:00', check_out_time: null, status: 'incomplete', type: 'remote',
+      device: null, note: '', location: null, review_status: 'pending', check_in_photo_url: null, check_out_photo_url: null,
+    });
+    patchAttendanceReview.mockResolvedValue({ review_status: 'approved' });
+
+    render(<AttendanceDaily />);
+    expect(await screen.findByText('Chờ duyệt')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Remote Emp'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Duyệt' }));
+
+    await waitFor(() => expect(patchAttendanceReview).toHaveBeenCalledWith('r3', 'approved'));
   });
 });

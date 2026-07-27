@@ -10,7 +10,7 @@ import { useAttendanceDaily } from '../hooks/useAttendanceDaily';
 import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useEmployees } from '../hooks/useEmployees';
-import { postManualAttendance, getAttendanceDetail, patchAttendanceRecord } from '../api/attendance';
+import { postManualAttendance, getAttendanceDetail, patchAttendanceRecord, patchAttendanceReview } from '../api/attendance';
 import AttendanceDetailModal from '../components/AttendanceDetailModal';
 import { formatTime, fromLocalDatetimeInput } from '../lib/time';
 import { STATUS_META } from '../lib/statusMeta';
@@ -64,6 +64,13 @@ function AttendanceDaily() {
   function closeDetail() {
     setSelectedId(null);
     setDetail(null);
+  }
+
+  async function handleReview(recordId, reviewStatus) {
+    await patchAttendanceReview(recordId, reviewStatus);
+    const d = await getAttendanceDetail(recordId);
+    setDetail(d);
+    refetch();
   }
 
   async function saveDetail(payload) {
@@ -140,6 +147,16 @@ function AttendanceDaily() {
           { key: 'check_out_time', label: 'Giờ ra', render: (r) => formatTime(r.check_out_time) || '—' },
           { key: 'status', label: 'Trạng thái', render: (r) => <Badge tone={(STATUS_META[r.status] || STATUS_META.incomplete).tone}>{(STATUS_META[r.status] || STATUS_META.incomplete).label}</Badge> },
           { key: 'type', label: 'Loại', render: (r) => (r.type === 'remote' ? <span className="inline-flex items-center gap-1"><MapPin size={13} /> Remote</span> : r.type ? 'Onsite' : '—') },
+          {
+            key: 'review_status',
+            label: 'Duyệt',
+            render: (r) =>
+              r.review_status ? (
+                <Badge tone={r.review_status === 'approved' ? 'success' : r.review_status === 'rejected' ? 'danger' : 'warning'}>
+                  {{ approved: 'Đã duyệt', rejected: 'Từ chối', pending: 'Chờ duyệt' }[r.review_status]}
+                </Badge>
+              ) : null,
+          },
         ]}
         rows={rows.map((r) => ({ ...r, _key: r.id || r.employee.id }))}
       />
@@ -180,6 +197,7 @@ function AttendanceDaily() {
         detail={detail}
         onClose={closeDetail}
         onSave={saveDetail}
+        onReview={handleReview}
         saveError={detailSaveError}
       />
     </div>
