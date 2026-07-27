@@ -29,6 +29,16 @@ function Dashboard() {
         </div>
       )}
 
+      {data.stats.pending_review_count > 0 && (
+        <a
+          href="/attendance"
+          className="block bg-warning-tint text-[#8A6D1A] rounded-xl px-4 py-3 mb-6 text-[13.5px] font-semibold flex items-center gap-2"
+        >
+          <AlertTriangle size={16} className="shrink-0" />
+          {data.stats.pending_review_count} chấm công remote đang chờ duyệt
+        </a>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <KpiCard label="Tổng nhân viên" value={data.stats.total_employees} colorClassName="text-primary" />
         <KpiCard label="Đúng giờ hôm nay" value={data.stats.on_time} colorClassName="text-success" />
