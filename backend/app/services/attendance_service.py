@@ -468,14 +468,15 @@ async def remote_checkin(
     elif record.check_out_time is None:
         record.check_out_time = now
         record.status = calculate_status(record.check_in_time, record.check_out_time, record.date, shift)
-        record.check_out_lat = latitude
-        record.check_out_lng = longitude
-        record.check_out_accuracy = accuracy
-        record.check_out_photo_url = photo_url
-        # A HR rejection is a deliberate human decision -- checkout re-evaluation only ever
-        # toggles between approved/pending, never overrides an existing 'rejected'.
-        if record.review_status != "rejected":
-            record.review_status = "approved" if (record.review_status == "approved" and in_range) else "pending"
+        if record.type == "remote":
+            record.check_out_lat = latitude
+            record.check_out_lng = longitude
+            record.check_out_accuracy = accuracy
+            record.check_out_photo_url = photo_url
+            # A HR rejection is a deliberate human decision -- checkout re-evaluation only ever
+            # toggles between approved/pending, never overrides an existing 'rejected'.
+            if record.review_status != "rejected":
+                record.review_status = "approved" if (record.review_status == "approved" and in_range) else "pending"
         record.updated_at = now
         action = "check_out"
     else:
@@ -490,12 +491,13 @@ async def remote_checkin(
         existing = await _find_attendance_record(db, employee.id, shift.id, today)
         existing.check_out_time = now
         existing.status = calculate_status(existing.check_in_time, existing.check_out_time, existing.date, shift)
-        existing.check_out_lat = latitude
-        existing.check_out_lng = longitude
-        existing.check_out_accuracy = accuracy
-        existing.check_out_photo_url = photo_url
-        if existing.review_status != "rejected":
-            existing.review_status = "approved" if (existing.review_status == "approved" and in_range) else "pending"
+        if existing.type == "remote":
+            existing.check_out_lat = latitude
+            existing.check_out_lng = longitude
+            existing.check_out_accuracy = accuracy
+            existing.check_out_photo_url = photo_url
+            if existing.review_status != "rejected":
+                existing.review_status = "approved" if (existing.review_status == "approved" and in_range) else "pending"
         existing.updated_at = now
         record = existing
         action = "check_out"

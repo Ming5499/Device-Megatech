@@ -925,6 +925,113 @@ async def test_remote_checkin_checkout_out_of_range_downgrades_to_pending(client
 
 
 @pytest.mark.asyncio
+async def test_remote_checkin_checkout_on_onsite_record_leaves_new_fields_null(client, db_session):
+    # An employee who checked IN via the ZKTeco device (type='onsite') and checks OUT via the
+    # remote app must not have review_status/check_out_photo_url/GPS written onto that record --
+    # the ERD documents those columns as remote-only, NULL for onsite/manual. The pre-existing
+    # cross-type closure (onsite check-in closed out remotely) must still work.
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208)
+    emp_id, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    today = date.today()
+    result = await db_session.execute(
+        text(
+            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type) "
+            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'onsite') RETURNING id"
+        ),
+        {"emp": emp_id, "shift": shift_id, "date": today, "checkin": datetime.now(timezone.utc)},
+    )
+    record_id = str(result.scalar_one())
+    await db_session.commit()
+    token = await _login_remote_employee(client, email)
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["action"] == "check_out"
+
+    row = (await db_session.execute(
+        text(
+            "SELECT review_status, check_out_photo_url, check_out_time FROM attendance_records WHERE id = :id"
+        ),
+        {"id": record_id},
+    )).one()
+    assert row.review_status is None
+    assert row.check_out_photo_url is None
+    assert row.check_out_time is not None
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_checkout_never_overrides_hr_rejection(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    checkin_resp = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers=headers,
+    )
+    record_id = checkin_resp.json()["data"]["id"]
+    await db_session.execute(
+        text("UPDATE attendance_records SET review_status = 'rejected' WHERE id = :id"), {"id": record_id}
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["action"] == "check_out"
+    assert body["review_status"] == "rejected"
+
+
+@pytest.mark.asyncio
+async def test_remote_checkin_checkout_in_range_does_not_upgrade_pending_checkin(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=100)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=100)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Check-in out of range (~1113m away) -> pending.
+    checkin_resp = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0778", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers=headers,
+    )
+    assert checkin_resp.json()["data"]["review_status"] == "pending"
+
+    # Check-out in range -- should NOT be silently upgraded to approved.
+    response = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0678", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["review_status"] == "pending"
+
+
+@pytest.mark.asyncio
 async def test_remote_checkin_third_call_returns_409(client, db_session):
     await _insert_company(db_session)
     shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
