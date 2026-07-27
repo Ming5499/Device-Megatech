@@ -18,6 +18,10 @@ class AttendanceEditRequest(BaseModel):
         return value
 
 
+class AttendanceReviewRequest(BaseModel):
+    review_status: str
+
+
 class AttendanceManualCreate(BaseModel):
     employee_id: str
     shift_id: str

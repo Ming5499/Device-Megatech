@@ -209,21 +209,13 @@ async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: 
 
     location = None
     if record.check_in_lat is not None:
-        office_info = None
-        if employee.office_id is not None:
-            office = await db.get(Office, employee.office_id)
-            if office is not None and office.latitude is not None and office.longitude is not None:
-                company = (await db.execute(select(Company).limit(1))).scalar_one()
-                office_info = {
-                    "name": office.name,
-                    "latitude": float(office.latitude),
-                    "longitude": float(office.longitude),
-                    "radius_meters": resolve_gps_radius(office, company),
-                }
+        distance, matched_location = await find_nearest_location(db, float(record.check_in_lat), float(record.check_in_lng))
         location = {
             "check_in_lat": float(record.check_in_lat),
             "check_in_lng": float(record.check_in_lng),
-            "office": office_info,
+            "check_out_lat": float(record.check_out_lat) if record.check_out_lat is not None else None,
+            "check_out_lng": float(record.check_out_lng) if record.check_out_lng is not None else None,
+            "matched_location": matched_location,
         }
 
     return {
@@ -239,6 +231,9 @@ async def get_attendance_detail(db: AsyncSession, record_id: str, current_role: 
         "check_out_time": record.check_out_time.isoformat() if record.check_out_time else None,
         "status": record.status,
         "type": record.type,
+        "review_status": record.review_status,
+        "check_in_photo_url": record.check_in_photo_url,
+        "check_out_photo_url": record.check_out_photo_url,
         "device": device,
         "note": record.note,
         "location": location,
@@ -318,6 +313,27 @@ async def update_attendance_record(
     return record
 
 
+async def set_review_status(
+    db: AsyncSession, record_id: str, review_status: str, changed_by: str, request: Request
+) -> AttendanceRecord:
+    if review_status not in ("approved", "rejected"):
+        raise AppError(400, "INVALID_STATUS", "review_status phải là approved hoặc rejected")
+
+    record = await db.get(AttendanceRecord, record_id)
+    if record is None:
+        raise AppError(404, "NOT_FOUND", "Không tìm thấy bản ghi chấm công")
+
+    old_values = {"review_status": record.review_status}
+    record.review_status = review_status
+    record.updated_at = datetime.now(timezone.utc)
+    new_values = {"review_status": record.review_status}
+
+    await write_audit_log(db, "attendance_records", str(record.id), "UPDATE", old_values, new_values, changed_by, request)
+    await db.commit()
+    await db.refresh(record)
+    return record
+
+
 async def create_manual_attendance(
     db: AsyncSession,
     employee_id: str,
@@ -379,10 +395,6 @@ def haversine_distance_meters(lat1: float, lng1: float, lat2: float, lng2: float
     dlambda = math.radians(lng2 - lng1)
     a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
     return earth_radius_m * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-
-
-def resolve_gps_radius(office, company) -> int:
-    return office.gps_radius_meters if office.gps_radius_meters is not None else company.gps_radius_meters
 
 
 async def _find_attendance_record(db: AsyncSession, employee_id: str, shift_id: str, record_date: date) -> AttendanceRecord | None:

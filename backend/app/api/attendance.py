@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_employee, require_role
 from app.db.deps import get_db
-from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate
+from app.schemas.attendance import AttendanceEditRequest, AttendanceManualCreate, AttendanceReviewRequest
 from app.schemas.checkin_location import RegisterLocationRequest
 from app.schemas.common import success_response
 from app.services import attendance_service
@@ -74,6 +74,18 @@ async def patch_record(
         db, record_id, payload.check_in_time, payload.check_out_time, payload.note, current["id"], request
     )
     return success_response({"id": str(record.id), "status": record.status, "note": record.note})
+
+
+@router.patch("/{record_id}/review")
+async def review_record(
+    record_id: str,
+    payload: AttendanceReviewRequest,
+    request: Request,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    record = await attendance_service.set_review_status(db, record_id, payload.review_status, current["id"], request)
+    return success_response({"id": str(record.id), "review_status": record.review_status})
 
 
 @router.post("/manual")

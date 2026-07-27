@@ -1,6 +1,5 @@
 import uuid
 from datetime import date, datetime, timedelta, timezone
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
@@ -252,6 +251,10 @@ async def test_get_detail_returns_full_record(client, db_session):
     data = response.json()["data"]
     assert data["employee"]["full_name"] == "Chi Tiet"
     assert data["status"] == "on_time"
+    assert data["type"] == "onsite"
+    assert data["review_status"] is None
+    assert data["check_in_photo_url"] is None
+    assert data["check_out_photo_url"] is None
 
 
 @pytest.mark.asyncio
@@ -310,10 +313,9 @@ async def test_get_detail_includes_location_for_remote_record_with_office(client
     location = response.json()["data"]["location"]
     assert location["check_in_lat"] == pytest.approx(16.0680)
     assert location["check_in_lng"] == pytest.approx(108.2210)
-    assert location["office"]["name"] == "Test Office"
-    assert location["office"]["latitude"] == pytest.approx(16.0678)
-    assert location["office"]["longitude"] == pytest.approx(108.2208)
-    assert location["office"]["radius_meters"] == 200
+    assert location["check_out_lat"] is None
+    assert location["check_out_lng"] is None
+    assert location["matched_location"] == {"name": "Test Office", "type": "office"}
 
 
 @pytest.mark.asyncio
@@ -338,7 +340,10 @@ async def test_get_detail_location_is_null_for_onsite_record(client, db_session)
 
 
 @pytest.mark.asyncio
-async def test_get_detail_location_office_is_null_when_employee_has_no_office(client, db_session):
+async def test_get_detail_location_matched_location_is_null_when_no_candidates_exist(client, db_session):
+    # Matching is now company-wide (find_nearest_location over all active offices +
+    # approved checkin_locations) rather than keyed off the employee's assigned office_id --
+    # with zero offices/checkin_locations in the DB at all, there is simply nothing to match.
     token, _ = await _login_as(client, db_session, "director-gps3@company.com")
     shift_id = await _insert_shift(db_session)
     emp_id = await _insert_employee(db_session, shift_id, full_name="No Office Remote")
@@ -357,11 +362,13 @@ async def test_get_detail_location_office_is_null_when_employee_has_no_office(cl
     assert response.status_code == 200
     location = response.json()["data"]["location"]
     assert location["check_in_lat"] == pytest.approx(16.05)
-    assert location["office"] is None
+    assert location["matched_location"] is None
 
 
 @pytest.mark.asyncio
-async def test_get_detail_location_office_is_null_when_office_has_no_coordinates(client, db_session):
+async def test_get_detail_location_matched_location_is_null_when_office_has_no_coordinates(client, db_session):
+    # find_nearest_location excludes offices missing lat/lng from its candidate set entirely,
+    # so an office with a latitude but no longitude never becomes a match.
     token, _ = await _login_as(client, db_session, "director-gps5@company.com")
     shift_id = await _insert_shift(db_session)
     office_id = await _insert_office(db_session, latitude=16.05, longitude=None, gps_radius_meters=None)
@@ -381,11 +388,11 @@ async def test_get_detail_location_office_is_null_when_office_has_no_coordinates
     assert response.status_code == 200
     location = response.json()["data"]["location"]
     assert location["check_in_lat"] == pytest.approx(16.05)
-    assert location["office"] is None
+    assert location["matched_location"] is None
 
 
 @pytest.mark.asyncio
-async def test_get_detail_location_radius_falls_back_to_company_default(client, db_session):
+async def test_get_detail_location_includes_check_out_coordinates_after_checkout(client, db_session):
     await _insert_company(db_session, gps_radius_meters=150)
     shift_id = await _insert_shift(db_session)
     office_id = await _insert_office(db_session, latitude=21.0285, longitude=105.8542, gps_radius_meters=None)
@@ -393,17 +400,27 @@ async def test_get_detail_location_radius_falls_back_to_company_default(client, 
     token, _ = await _login_as(client, db_session, "director-gps4@company.com")
     result = await db_session.execute(
         text(
-            "INSERT INTO attendance_records (employee_id, shift_id, date, check_in_time, status, type, check_in_lat, check_in_lng) "
-            "VALUES (:emp, :shift, :date, :checkin, 'on_time', 'remote', 21.03, 105.85) RETURNING id"
+            "INSERT INTO attendance_records "
+            "(employee_id, shift_id, date, check_in_time, check_out_time, status, type, "
+            "check_in_lat, check_in_lng, check_out_lat, check_out_lng) "
+            "VALUES (:emp, :shift, :date, :checkin, :checkout, 'on_time', 'remote', "
+            "21.03, 105.85, 21.031, 105.851) RETURNING id"
         ),
-        {"emp": emp_id, "shift": shift_id, "date": date.today(), "checkin": datetime.now(timezone.utc)},
+        {
+            "emp": emp_id, "shift": shift_id, "date": date.today(),
+            "checkin": datetime.now(timezone.utc) - timedelta(hours=1),
+            "checkout": datetime.now(timezone.utc),
+        },
     )
     record_id = str(result.scalar_one())
     await db_session.commit()
 
     response = await client.get(f"/api/attendance/{record_id}", headers={"Authorization": f"Bearer {token}"})
 
-    assert response.json()["data"]["location"]["office"]["radius_meters"] == 150
+    assert response.status_code == 200
+    location = response.json()["data"]["location"]
+    assert location["check_out_lat"] == pytest.approx(21.031)
+    assert location["check_out_lng"] == pytest.approx(105.851)
 
 
 @pytest.mark.asyncio
@@ -655,18 +672,6 @@ def test_haversine_distance_approximately_correct_for_known_separation():
     # ~0.001 degree latitude difference is ~111.32 meters at any longitude.
     distance = attendance_service.haversine_distance_meters(16.0678, 108.2208, 16.0688, 108.2208)
     assert 105 < distance < 115
-
-
-def test_resolve_gps_radius_uses_office_radius_when_set():
-    office = SimpleNamespace(gps_radius_meters=150)
-    company = SimpleNamespace(gps_radius_meters=100)
-    assert attendance_service.resolve_gps_radius(office, company) == 150
-
-
-def test_resolve_gps_radius_falls_back_to_company_when_office_radius_is_null():
-    office = SimpleNamespace(gps_radius_meters=None)
-    company = SimpleNamespace(gps_radius_meters=100)
-    assert attendance_service.resolve_gps_radius(office, company) == 100
 
 
 async def _insert_company(db_session, gps_radius_meters=100):
@@ -1111,3 +1116,66 @@ async def test_remote_checkin_overnight_checkout_updates_previous_day_record(cli
     )).fetchall()
     assert len(rows) == 1
     assert rows[0].date == date(2026, 7, 20)
+
+
+@pytest.mark.asyncio
+async def test_hr_approves_pending_review(client, db_session):
+    await _insert_company(db_session, gps_radius_meters=10)
+    shift_id = await _insert_shift(db_session, start="08:30", end="17:30", tolerance=10)
+    office_id = await _insert_office(db_session, latitude=16.0678, longitude=108.2208, gps_radius_meters=10)
+    _, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+    checkin = await client.post(
+        "/api/attendance/remote-checkin",
+        data={"latitude": "16.0778", "longitude": "108.2208"},
+        files={"photo": ("s.jpg", _fake_selfie(), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    record_id = checkin.json()["data"]["id"]
+    hr_token, hr_id = await _login_as(client, db_session, "hr_review@company.com", role="HR")
+
+    response = await client.patch(
+        f"/api/attendance/{record_id}/review",
+        json={"review_status": "approved"},
+        headers={"Authorization": f"Bearer {hr_token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["review_status"] == "approved"
+
+    log = (await db_session.execute(
+        text("SELECT new_values FROM audit_logs WHERE record_id = :id ORDER BY changed_at DESC LIMIT 1"),
+        {"id": record_id},
+    )).one()
+    assert log.new_values["review_status"] == "approved"
+
+
+@pytest.mark.asyncio
+async def test_employee_cannot_review(client, db_session):
+    await _insert_company(db_session)
+    shift_id = await _insert_shift(db_session)
+    office_id = await _insert_office(db_session)
+    emp_id, email = await _insert_remote_employee(db_session, shift_id, office_id)
+    token = await _login_remote_employee(client, email)
+
+    response = await client.patch(
+        f"/api/attendance/{emp_id}/review",
+        json={"review_status": "approved"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_review_rejects_invalid_status_value(client, db_session):
+    hr_token, _ = await _login_as(client, db_session, "hr_bad@company.com", role="HR")
+
+    response = await client.patch(
+        f"/api/attendance/{uuid.uuid4()}/review",
+        json={"review_status": "maybe"},
+        headers={"Authorization": f"Bearer {hr_token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_STATUS"
