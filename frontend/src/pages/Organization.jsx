@@ -3,6 +3,7 @@ import PillTabs from '../components/navigation/PillTabs';
 import ShiftsPanel from './organization/ShiftsPanel';
 import DepartmentsPanel from './organization/DepartmentsPanel';
 import OfficesPanel from './organization/OfficesPanel';
+import CheckinLocationsPanel from './organization/CheckinLocationsPanel';
 
 function Organization() {
   const [sub, setSub] = useState('shifts');
@@ -15,6 +16,7 @@ function Organization() {
             { id: 'shifts', label: 'Ca làm' },
             { id: 'departments', label: 'Phòng ban' },
             { id: 'offices', label: 'Cơ sở' },
+            { id: 'checkin-locations', label: 'Địa điểm chấm công' },
           ]}
           activeId={sub}
           onSelect={setSub}
@@ -23,6 +25,7 @@ function Organization() {
       {sub === 'shifts' && <ShiftsPanel />}
       {sub === 'departments' && <DepartmentsPanel />}
       {sub === 'offices' && <OfficesPanel />}
+      {sub === 'checkin-locations' && <CheckinLocationsPanel />}
     </div>
   );
 }
