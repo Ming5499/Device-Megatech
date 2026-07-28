@@ -43,3 +43,8 @@ export async function enrollBiometric(id, payload) {
   const { data } = await api.post(`/api/employees/${id}/enroll-biometric`, payload);
   return data.data;
 }
+
+export async function removeFromDevice(id, payload) {
+  const { data } = await api.post(`/api/employees/${id}/remove-from-device`, payload);
+  return data.data;
+}

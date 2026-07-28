@@ -11,7 +11,7 @@ import { useDepartments } from '../hooks/useDepartments';
 import { useShifts } from '../hooks/useShifts';
 import { useOffices } from '../hooks/useOffices';
 import { useDevices } from '../hooks/useDevices';
-import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto, importEmployees, enrollBiometric } from '../api/employees';
+import { createEmployee, updateEmployee, deleteEmployee, resetEmployeePassword, uploadEmployeePhoto, importEmployees, enrollBiometric, removeFromDevice } from '../api/employees';
 import { getCalendar } from '../api/attendance';
 import { getMonthlyReport } from '../api/reports';
 import { STATUS_META } from '../lib/statusMeta';
@@ -61,6 +61,10 @@ function Employees() {
   const [enrollDeviceId, setEnrollDeviceId] = useState('');
   const [enrollError, setEnrollError] = useState('');
   const [enrollMessage, setEnrollMessage] = useState('');
+  const [removeEmp, setRemoveEmp] = useState(null);
+  const [removeDeviceId, setRemoveDeviceId] = useState('');
+  const [removeError, setRemoveError] = useState('');
+  const [removeMessage, setRemoveMessage] = useState('');
 
   function openCreate() {
     setEditingId(null);
@@ -210,6 +214,27 @@ function Employees() {
     }
   }
 
+  function openRemove(emp) {
+    setRemoveEmp(emp);
+    setRemoveDeviceId('');
+    setRemoveError('');
+    setRemoveMessage('');
+  }
+
+  function closeRemove() {
+    setRemoveEmp(null);
+  }
+
+  async function submitRemove() {
+    setRemoveError('');
+    try {
+      const result = await removeFromDevice(removeEmp.id, { device_id: removeDeviceId });
+      setRemoveMessage(result.message);
+    } catch (err) {
+      setRemoveError(err.response?.data?.error?.message || 'Không xoá được khỏi thiết bị');
+    }
+  }
+
   function shiftProfileMonth(delta) {
     let m = profileMonth + delta;
     let y = profileYear;
@@ -321,6 +346,9 @@ function Employees() {
                 <button type="button" onClick={() => openEdit(e)} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Sửa</button>
                 {e.device_user_id && (
                   <button type="button" onClick={() => openEnroll(e)} className="px-3 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Đăng ký sinh trắc học</button>
+                )}
+                {e.device_user_id && (
+                  <button type="button" onClick={() => openRemove(e)} className="px-3 py-1.5 bg-danger-tint text-danger rounded-md text-xs font-semibold">Xoá khỏi thiết bị</button>
                 )}
                 <button type="button" onClick={() => handleResetPassword(e.id)} className="px-3 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Đặt lại MK</button>
                 {currentRole === 'DIRECTOR' && (
@@ -514,6 +542,36 @@ function Employees() {
               options={[{ value: '', label: '— Chọn thiết bị —' }, ...devices.map((d) => ({ value: d.id, label: d.name }))]}
             />
             {enrollError && <div className="text-sm text-danger">{enrollError}</div>}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={!!removeEmp}
+        title={removeEmp ? `Xoá khỏi thiết bị — ${removeEmp.full_name}` : ''}
+        onClose={closeRemove}
+        footer={
+          removeMessage ? (
+            <Button variant="secondary" onClick={closeRemove}>Đóng</Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={closeRemove}>Huỷ</Button>
+              <Button variant="primary" onClick={submitRemove} disabled={!removeDeviceId}>Xác nhận xoá</Button>
+            </>
+          )
+        }
+      >
+        {removeMessage ? (
+          <div className="text-sm text-success">{removeMessage}</div>
+        ) : (
+          <div className="flex flex-col gap-3.5">
+            <Select
+              label="Thiết bị"
+              value={removeDeviceId}
+              onChange={(e) => setRemoveDeviceId(e.target.value)}
+              options={[{ value: '', label: '— Chọn thiết bị —' }, ...devices.map((d) => ({ value: d.id, label: d.name }))]}
+            />
+            {removeError && <div className="text-sm text-danger">{removeError}</div>}
           </div>
         )}
       </Modal>
