@@ -17,6 +17,7 @@ from app.api.errors import AppError
 from app.api.holidays import router as holidays_router
 from app.api.kiosk import router as kiosk_router
 from app.api.leave_allocations import router as leave_allocations_router
+from app.api.leave_requests import router as leave_requests_router
 from app.api.leave_types import router as leave_types_router
 from app.api.offices import router as offices_router
 from app.api.reports import router as reports_router
@@ -46,6 +47,7 @@ app.include_router(offices_router)
 app.include_router(checkin_locations_router)
 app.include_router(leave_types_router)
 app.include_router(leave_allocations_router)
+app.include_router(leave_requests_router)
 app.include_router(holidays_router)
 app.include_router(shifts_router)
 app.include_router(devices_router)
