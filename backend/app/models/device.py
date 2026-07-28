@@ -17,6 +17,7 @@ class Device(Base):
     device_token: Mapped[str] = mapped_column(String(64), nullable=False)
     ip_address = mapped_column(INET, nullable=True)
     port: Mapped[int] = mapped_column(Integer, nullable=False)
+    comm_key: Mapped[int] = mapped_column(Integer, nullable=False)
     firmware_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
     last_attlog_stamp: Mapped[int] = mapped_column(Integer, nullable=False)
     last_online_at = mapped_column(TIMESTAMP(timezone=True), nullable=True)

@@ -232,6 +232,7 @@ CREATE TABLE devices (
     ip_address          INET,
     port                INTEGER      NOT NULL DEFAULT 4370
                                      CHECK (port BETWEEN 1 AND 65535),
+    comm_key            INTEGER      NOT NULL DEFAULT 0,
     firmware_version    VARCHAR(50),
     last_attlog_stamp   INTEGER      NOT NULL DEFAULT 0
                                      CHECK (last_attlog_stamp >= 0),
@@ -249,6 +250,7 @@ COMMENT ON COLUMN devices.serial_number    IS 'Serial number trên nhãn vật l
 COMMENT ON COLUMN devices.device_token     IS 'Token xác thực ADMS push event (UUID v4, server tạo). Gửi qua query ?SN= hoặc header.';
 COMMENT ON COLUMN devices.last_attlog_stamp IS 'Timestamp mốc đồng bộ ATTLOG. Trả về trong handshake để tránh re-sync toàn bộ.';
 COMMENT ON COLUMN devices.last_online_at   IS 'NULL = chưa kết nối lần nào. Status "Online" nếu < 2 phút trước.';
+COMMENT ON COLUMN devices.comm_key         IS '"Mã số kết nối"/comm key của giao thức TCP/SDK (cổng 4370). 0 = không mật khẩu.';
 
 
 -- =============================================================================
