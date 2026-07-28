@@ -19,15 +19,19 @@
 --    9.  device_commands
 --   10.  attendance_records
 --   11.  checkin_locations    (added 2026-07-27, xem docs/decisions.md)
---   12.  kiosk_tokens
---   13.  visitor_logs         (added 2026-07-18, xem docs/decisions.md)
---   14.  refresh_tokens
---   15.  audit_logs
---   16.  INDEXES
---   17.  TRIGGERS             (auto-update updated_at)
---   18.  SECURITY             (revoke quyền nguy hiểm trên audit_logs)
---   19.  SEED DATA
---   20.  VALIDATION QUERIES
+--   12.  leave_types          (added 2026-07-28, xem docs/decisions.md)
+--   13.  leave_allocations    (added 2026-07-28, xem docs/decisions.md)
+--   14.  leave_requests       (added 2026-07-28, xem docs/decisions.md)
+--   15.  holidays             (added 2026-07-28, xem docs/decisions.md)
+--   16.  kiosk_tokens
+--   17.  visitor_logs         (added 2026-07-18, xem docs/decisions.md gap #2)
+--   18.  refresh_tokens
+--   19.  audit_logs
+--   20.  INDEXES
+--   21.  TRIGGERS             (auto-update updated_at)
+--   22.  SECURITY             (revoke quyền nguy hiểm trên audit_logs)
+--   23.  SEED DATA
+--   24.  VALIDATION QUERIES
 --
 -- =============================================================================
 
@@ -406,7 +410,102 @@ COMMENT ON COLUMN checkin_locations.created_by    IS 'NULL nếu HR/Director t�
 COMMENT ON COLUMN checkin_locations.approval_status IS 'pending: chờ duyệt, chưa tính vào bán kính hợp lệ | approved: HR đã duyệt, tính vào bán kính | rejected: HR từ chối.';
 
 -- =============================================================================
--- 12. KIOSK_TOKENS
+-- 12. LEAVE_TYPES  (added 2026-07-28, xem docs/decisions.md)
+--  Loại ngày nghỉ do HR/Director tự cấu hình (Nghỉ phép năm, Nghỉ ốm...).
+--  Không có accrual/duyệt-2-cấp -- chỉ 1 cờ requires_allocation quyết định
+--  loại đó có bị kiểm tra số dư leave_allocations hay không.
+-- =============================================================================
+
+CREATE TABLE leave_types (
+    id                    UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    name                  VARCHAR(255) NOT NULL,
+    color                 VARCHAR(20)  NOT NULL,
+    requires_allocation   BOOLEAN      NOT NULL DEFAULT true,
+    is_active             BOOLEAN      NOT NULL DEFAULT true,
+    created_at            TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE  leave_types                       IS 'Loại ngày nghỉ tự cấu hình. Xoá = is_active=false (soft delete).';
+COMMENT ON COLUMN leave_types.requires_allocation    IS 'true: phải có đủ leave_allocations mới gửi được đơn. false: không kiểm tra số dư (VD nghỉ ốm, nghỉ không lương).';
+
+
+-- =============================================================================
+-- 13. LEAVE_ALLOCATIONS  (added 2026-07-28, xem docs/decisions.md)
+--  Số ngày nghỉ HR/Director cấp tay cho từng nhân viên, theo từng loại nghỉ.
+-- =============================================================================
+
+CREATE TABLE leave_allocations (
+    id             UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id    UUID          NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    leave_type_id  UUID          NOT NULL REFERENCES leave_types(id) ON DELETE RESTRICT,
+    days_granted   DECIMAL(5,1)  NOT NULL,
+    valid_from     DATE          NOT NULL,
+    valid_to       DATE          NOT NULL,
+    note           TEXT,
+    created_by     UUID          REFERENCES employees(id) ON DELETE SET NULL,
+    created_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_leave_allocations_days  CHECK (days_granted > 0),
+    CONSTRAINT chk_leave_allocations_dates CHECK (valid_to >= valid_from)
+);
+
+COMMENT ON TABLE  leave_allocations            IS 'Ngày nghỉ đã cấp tay. Số dư còn lại = tổng days_granted (còn hiệu lực) trừ tổng days_count các đơn pending/approved cùng loại.';
+COMMENT ON COLUMN leave_allocations.created_by IS 'HR/Director đã cấp. NULL nếu người cấp bị xoá sau đó.';
+
+
+-- =============================================================================
+-- 14. LEAVE_REQUESTS  (added 2026-07-28, xem docs/decisions.md)
+--  Đơn xin nghỉ phép. Duyệt 1 cấp (HR/Director), không có accrual.
+-- =============================================================================
+
+CREATE TABLE leave_requests (
+    id             UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id    UUID          NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    leave_type_id  UUID          NOT NULL REFERENCES leave_types(id) ON DELETE RESTRICT,
+    date_from      DATE          NOT NULL,
+    date_to        DATE          NOT NULL,
+    half_day       VARCHAR(10),
+    days_count     DECIMAL(5,1)  NOT NULL,
+    reason         TEXT,
+    status         VARCHAR(20)   NOT NULL DEFAULT 'pending',
+    reviewed_by    UUID          REFERENCES employees(id) ON DELETE SET NULL,
+    reviewed_at    TIMESTAMPTZ,
+    created_by     UUID          NOT NULL REFERENCES employees(id) ON DELETE RESTRICT,
+    created_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_leave_requests_dates    CHECK (date_to >= date_from),
+    CONSTRAINT chk_leave_requests_half_day CHECK (half_day IS NULL OR half_day IN ('morning', 'afternoon')),
+    CONSTRAINT chk_leave_requests_status   CHECK (status IN ('pending', 'approved', 'rejected'))
+);
+
+CREATE INDEX idx_leave_requests_employee_status ON leave_requests (employee_id, status);
+CREATE INDEX idx_leave_requests_dates           ON leave_requests (date_from, date_to);
+
+COMMENT ON TABLE  leave_requests            IS 'Đơn xin nghỉ phép. half_day chỉ có giá trị khi date_from = date_to.';
+COMMENT ON COLUMN leave_requests.created_by IS 'Ai tạo đơn -- khác employee_id nếu HR/Director tạo hộ nhân viên khác.';
+COMMENT ON COLUMN leave_requests.days_count IS 'Tự tính: (date_to - date_from + 1) ngày, hoặc 0.5 nếu half_day khác NULL.';
+
+
+-- =============================================================================
+-- 15. HOLIDAYS  (added 2026-07-28, xem docs/decisions.md)
+--  Ngày lễ công ty -- áp dụng cho mọi nhân viên, không trừ vào leave_allocations.
+-- =============================================================================
+
+CREATE TABLE holidays (
+    id          UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(255) NOT NULL,
+    date_from   DATE         NOT NULL,
+    date_to     DATE         NOT NULL,
+    is_active   BOOLEAN      NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_holidays_dates CHECK (date_to >= date_from)
+);
+
+COMMENT ON TABLE holidays IS 'Ngày lễ công ty (có thể nhiều ngày liên tiếp, VD nghỉ Tết). Xoá = is_active=false.';
+
+-- =============================================================================
+-- 16. KIOSK_TOKENS
 --  Token màn hình bảo vệ tại cổng. Không hết hạn. IT Admin tạo 1 lần.
 -- =============================================================================
 
@@ -430,7 +529,7 @@ COMMENT ON COLUMN kiosk_tokens.last_used_at IS 'Cập nhật mỗi lần kiosk g
 
 
 -- =============================================================================
--- 13. VISITOR_LOGS  (added 2026-07-18, xem docs/decisions.md gap #2)
+-- 17. VISITOR_LOGS  (added 2026-07-18, xem docs/decisions.md gap #2)
 --  Log khách vãng lai đăng ký thủ công tại kiosk. KHÔNG tạo attendance_record.
 --  NV quên thẻ dùng luồng khác: bảo vệ chọn NV có sẵn -> tạo attendance_records
 --  type='manual' trực tiếp (xác thực bằng kiosk_token), không qua bảng này.
@@ -454,7 +553,7 @@ COMMENT ON COLUMN visitor_logs.id_number      IS 'CCCD/CMND khách, nhập tay b
 
 
 -- =============================================================================
--- 14. REFRESH_TOKENS
+-- 18. REFRESH_TOKENS
 --  JWT Refresh Token store. Lưu để có thể revoke on logout.
 -- =============================================================================
 
@@ -480,7 +579,7 @@ COMMENT ON COLUMN refresh_tokens.expires_at  IS 'Hết hạn sau 7 ngày. Cron j
 
 
 -- =============================================================================
--- 15. AUDIT_LOGS
+-- 19. AUDIT_LOGS
 --  Lịch sử thay đổi thủ công attendance_records. Immutable.
 --  App user KHÔNG có UPDATE/DELETE privilege trên bảng này.
 -- =============================================================================
@@ -514,7 +613,7 @@ COMMENT ON COLUMN audit_logs.new_values IS 'Snapshot sau thay đổi. NULL nếu
 
 
 -- =============================================================================
--- 16. INDEXES
+-- 20. INDEXES
 -- =============================================================================
 
 -- ── attendance_records ────────────────────────────────────────────────────────
@@ -596,7 +695,7 @@ CREATE INDEX idx_visitorlog_device_time
     ON visitor_logs (device_id, created_at DESC);
 
 -- =============================================================================
--- 17. TRIGGERS — auto-update updated_at
+-- 21. TRIGGERS — auto-update updated_at
 -- =============================================================================
 
 CREATE TRIGGER trg_companies_updated_at
@@ -629,7 +728,7 @@ CREATE TRIGGER trg_attendance_updated_at
 
 
 -- =============================================================================
--- 18. SECURITY — Revoke quyền nguy hiểm trên audit_logs
+-- 22. SECURITY — Revoke quyền nguy hiểm trên audit_logs
 -- =============================================================================
 
 -- Thay 'fuwa_app' bằng username thực tế của application user
@@ -637,7 +736,7 @@ CREATE TRIGGER trg_attendance_updated_at
 
 
 -- =============================================================================
--- 19. SEED DATA — Dữ liệu ban đầu cho installation mới
+-- 23. SEED DATA — Dữ liệu ban đầu cho installation mới
 -- =============================================================================
 
 -- ─── BƯỚC 1: Company ─────────────────────────────────────────────────────────
@@ -709,7 +808,7 @@ INSERT INTO employees (
 
 
 -- =============================================================================
--- 20. VALIDATION QUERIES — Chạy sau khi tạo schema để kiểm tra
+-- 24. VALIDATION QUERIES — Chạy sau khi tạo schema để kiểm tra
 -- =============================================================================
 
 -- Kiểm tra tất cả bảng đã được tạo:
@@ -733,9 +832,9 @@ INSERT INTO employees (
 -- =============================================================================
 -- END OF SCHEMA
 -- =============================================================================
--- Tables      : 14 (added visitor_logs 2026-07-18, added checkin_locations 2026-07-27, xem docs/decisions.md)
--- Indexes     : 15 (gồm 3 PARTIAL indexes)
+-- Tables      : 18 (added visitor_logs 2026-07-18, added checkin_locations 2026-07-27, added leave_types/leave_allocations/leave_requests/holidays 2026-07-28, xem docs/decisions.md)
+-- Indexes     : 17 (gồm 3 PARTIAL indexes)
 -- Triggers    : 7 (auto updated_at)
--- Constraints : 25+ (PK, FK, UNIQUE, CHECK)
+-- Constraints : 30+ (PK, FK, UNIQUE, CHECK)
 -- Seed data   : companies, offices, shifts (4), departments (5), admin employee
 -- =============================================================================
