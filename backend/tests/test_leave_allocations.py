@@ -181,3 +181,20 @@ async def test_allocation_with_nonexistent_employee_returns_404(client, db_sessi
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.asyncio
+async def test_export_leave_balance_returns_xlsx(client, db_session):
+    token, _ = await _login_as(client, db_session, "hr3@company.com", role="HR")
+    emp_id = await _insert_employee(db_session, "NV Export")
+    type_id = await _insert_leave_type(db_session)
+    await client.post(
+        "/api/leave-allocations",
+        json={"employee_ids": [emp_id], "leave_type_id": type_id, "days_granted": 12, "valid_from": "2026-01-01", "valid_to": "2026-12-31"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    response = await client.get("/api/leave-allocations/export", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
