@@ -102,13 +102,18 @@ async def receive_attlog(
     body = (await request.body()).decode("utf-8", errors="replace")
 
     # TEMP DIAGNOSTIC (2026-07-29): real SenseFace 4A pushed table=BIODATA after an
-    # enroll attempt, not "FP"/"FACE" as DEV-09 originally assumed -- log the raw
-    # content of anything unexpected so the real format can be confirmed, then remove
-    # this once table=BIODATA is properly handled. See docs/decisions.md.
+    # enroll attempt, not "FP"/"FACE" as DEV-09 originally assumed -- log a bounded
+    # PREFIX only (not the full body) so the field/delimiter structure can be
+    # confirmed without persisting a full biometric template in plaintext logs
+    # (BIODATA's payload is expected to contain the actual fingerprint template).
+    # Remove this once table=BIODATA is properly handled. See docs/decisions.md.
     if table not in ("ATTLOG", "FP", "FACE"):
         # .warning (not .info): root logger defaults to WARNING, no logging.basicConfig
         # anywhere in this app -- .info would silently never appear in `docker logs`.
-        logger.warning("Unrecognized table=%s pushed by SN=%s, Stamp=%s, raw body: %r", table, SN, Stamp, body)
+        logger.warning(
+            "Unrecognized table=%s pushed by SN=%s, Stamp=%s, body_length=%d, prefix: %r",
+            table, SN, Stamp, len(body), body[:120],
+        )
 
     if table in ("FP", "FACE"):
         return await _handle_biometric_enrollment_push(db, device, table, body)
