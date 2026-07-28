@@ -25,10 +25,30 @@ def _find_record(db, employee_id, shift_id, record_date):
     ).scalar_one_or_none()
 
 
-def _apply_event_to_record(record, event) -> None:
-    if event.event_type == "checkin" and record.check_in_time is None:
+def _resolve_event_type(event, record) -> str:
+    """SenseFace 4A confirmed (2026-07-28, real hardware) to send STATUS=255 for a plain
+    fingerprint/face/card/password punch when the device has no explicit in/out state
+    selection configured -- NOT "0=checkin, 1=checkout" as docs/HIS_ZKTeco_Fuwa_AMS_v1.0.md
+    describes. Trust an explicit 0/1 from the device; for anything else, infer the same way
+    remote_checkin does: no open record yet today -> checkin, otherwise -> checkout. See
+    docs/decisions.md (2026-07-28, [backend, devices])."""
+    raw_status = event.raw_payload.get("status")
+    if raw_status is None:
+        # No raw status captured (e.g. a synthetic/test event inserted directly, bypassing the
+        # webhook parser) -- nothing to re-derive from, trust the stored event_type as-is.
+        return event.event_type
+    raw_status = str(raw_status)
+    if raw_status == "0":
+        return "checkin"
+    if raw_status == "1":
+        return "checkout"
+    return "checkout" if (record is not None and record.check_in_time is not None) else "checkin"
+
+
+def _apply_event_to_record(record, event, effective_type) -> None:
+    if effective_type == "checkin" and record.check_in_time is None:
         record.check_in_time = event.event_time
-    elif event.event_type == "checkout":
+    elif effective_type == "checkout":
         record.check_out_time = event.event_time
     record.status = calculate_status(record.check_in_time, record.check_out_time, record.date, record._shift)
     record.updated_at = datetime.now(timezone.utc)
@@ -71,6 +91,8 @@ def process_device_event(event_id: str, session_factory=None) -> None:
                 record = prev_record
                 event_date = prev_date
 
+        effective_type = _resolve_event_type(event, record)
+
         is_new = record is None
         if is_new:
             record = AttendanceRecord(
@@ -87,7 +109,7 @@ def process_device_event(event_id: str, session_factory=None) -> None:
             db.add(record)
 
         record._shift = shift  # scratch attribute, not persisted — lets _apply_event_to_record reach tolerance/start_time
-        _apply_event_to_record(record, event)
+        _apply_event_to_record(record, event, effective_type)
 
         event.processed = True
         event.processed_at = datetime.now(timezone.utc)
@@ -99,10 +121,12 @@ def process_device_event(event_id: str, session_factory=None) -> None:
             if not is_new:
                 raise
             # Race: a concurrent worker created this (employee_id, shift_id, date) row between our
-            # SELECT and INSERT. Re-fetch it and apply the event as an update instead of a duplicate insert.
+            # SELECT and INSERT. Re-fetch it, re-resolve (the concurrent insert may have changed
+            # what "no open record yet" means), and apply the event as an update instead of a
+            # duplicate insert.
             existing = _find_record(db, employee.id, shift.id, event_date)
             existing._shift = shift
-            _apply_event_to_record(existing, event)
+            _apply_event_to_record(existing, event, _resolve_event_type(event, existing))
             event.processed = True
             event.processed_at = datetime.now(timezone.utc)
             db.commit()

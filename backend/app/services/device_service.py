@@ -147,10 +147,15 @@ async def sync_device_time(db: AsyncSession, device_id: str) -> DeviceCommand:
 
 
 async def sync_user_to_device(db: AsyncSession, device_id: str, employee: Employee) -> DeviceCommand:
+    # DATA SETUP User / Password=/Group=/TimeZone=/Privelege= was the original (unverified,
+    # community-sourced) guess -- confirmed wrong against a real SenseFace 4A on 2026-07-28
+    # (device returned Return!=0 for every attempt, no user appeared on-device). Switched to
+    # the standard ADMS DATA UPDATE USERINFO field names (Passwd/Grp/TZ/Pri/ViceCard). See
+    # docs/decisions.md.
     command_text = (
-        f"DATA SETUP User\n"
-        f"Pin={employee.device_user_id}\tName={employee.full_name}\t"
-        f"Password=\tCard=0\tGroup=1\tTimeZone=0\tPrivelege=0\tVerify=0"
+        f"DATA UPDATE USERINFO "
+        f"PIN={employee.device_user_id}\tName={employee.full_name}\t"
+        f"Pri=0\tPasswd=\tCard=\tGrp=1\tTZ=0\tVerify=0\tViceCard="
     )
     return await enqueue_command(db, device_id, command_text)
 
@@ -162,8 +167,12 @@ async def start_biometric_enrollment(db: AsyncSession, device_id: str, employee:
     if not employee.device_user_id:
         raise AppError(400, "NO_DEVICE_USER_ID", "Nhân viên chưa có Mã nhân viên (Device User ID)")
     backupnum = BIOMETRIC_BACKUPNUM[biometric_type]
-    # STARTENROLL syntax + BIOMETRIC_BACKUPNUM values are unverified on real hardware
-    # (no ZKTeco device access when this was written) -- see docs/decisions.md.
+    # CONFIRMED BROKEN on real SenseFace 4A hardware (2026-07-28): device returns
+    # Return=-1002 ("Device Not Support") for this command over the ADMS command-queue
+    # channel. STARTENROLL is actually a binary CMD_STARTENROLL packet belonging to the
+    # separate TCP/SDK protocol (port 4370), not an ADMS text command -- this whole
+    # function cannot work as written without a different transport. See docs/decisions.md
+    # (2026-07-28, [backend, devices]) before changing this -- no fix decided yet.
     command_text = f"STARTENROLL PIN={employee.device_user_id}&BACKUPNUM={backupnum}"
     cmd = await enqueue_command(db, device_id, command_text)
     await db.commit()
