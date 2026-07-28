@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -18,6 +19,7 @@ from app.models.employee import Employee
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 router = APIRouter(tags=["webhook"])
+logger = logging.getLogger(__name__)
 
 
 async def _get_device_by_serial(db: AsyncSession, sn: str) -> Device | None:
@@ -98,6 +100,15 @@ async def receive_attlog(
         return PlainTextResponse("ERROR")
 
     body = (await request.body()).decode("utf-8", errors="replace")
+
+    # TEMP DIAGNOSTIC (2026-07-29): real SenseFace 4A pushed table=BIODATA after an
+    # enroll attempt, not "FP"/"FACE" as DEV-09 originally assumed -- log the raw
+    # content of anything unexpected so the real format can be confirmed, then remove
+    # this once table=BIODATA is properly handled. See docs/decisions.md.
+    if table not in ("ATTLOG", "FP", "FACE"):
+        # .warning (not .info): root logger defaults to WARNING, no logging.basicConfig
+        # anywhere in this app -- .info would silently never appear in `docker logs`.
+        logger.warning("Unrecognized table=%s pushed by SN=%s, Stamp=%s, raw body: %r", table, SN, Stamp, body)
 
     if table in ("FP", "FACE"):
         return await _handle_biometric_enrollment_push(db, device, table, body)
