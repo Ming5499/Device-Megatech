@@ -30,11 +30,23 @@ docs/dev09-tcp-hardware-validation-checklist.md để xác nhận lại khi có
    ký. Vì vậy biometric_type="face" bị từ chối tường minh (không nằm
    trong _SUPPORTED_BIOMETRIC_TYPES) thay vì âm thầm gọi enroll_user() sai
    cách với temp_id vô nghĩa.
+
+Ghi chú bổ sung (whole-branch review 2026-07-29, xem docs/decisions.md): rủi ro
+#1 ở trên có nghĩa enroll_user() có thể ném ZKNetworkError/OSError bất kỳ lúc
+nào trong lúc chờ quét (mất mạng, hết 3 lần thử) -- KHÔNG chỉ ZKErrorResponse
+-- nên trigger_enrollment()/delete_user() bắt (ZKError, OSError) rộng quanh
+mọi lệnh sau khi connect() thành công, không chỉ ZKErrorResponse. enroll_user()
+cũng trả về bool (True/False) báo hiệu máy có xác nhận đăng ký thành công hay
+không (không phải None/không có nghĩa) -- trigger_enrollment() phải đọc giá trị
+này, không được coi enroll_user() không ném lỗi là đủ để báo ok=True. Cuối
+cùng, disconnect() ở finally tự nó có thể ném ZKErrorResponse ("can't
+disconnect") -- lỗi này không được che mất EnrollResult thật đã tính được ở
+trên, nên được nuốt (try/except Exception: pass) sau khi đã có kết quả.
 """
 from dataclasses import dataclass
 
 from zk import ZK
-from zk.exception import ZKErrorConnection, ZKErrorResponse, ZKNetworkError
+from zk.exception import ZKError, ZKErrorConnection, ZKErrorResponse, ZKNetworkError
 
 # CHỈ "fingerprint" -- xem rủi ro #2 ở docstring module: pyzk không có cách
 # kích hoạt đăng ký khuôn mặt qua giao thức TCP/SDK này.
@@ -92,17 +104,29 @@ def trigger_enrollment(
 
     try:
         uid = _find_uid(conn, device_user_id)
+    except (ZKError, OSError):
+        return EnrollResult(ok=False, error="Không kết nối được thiết bị")
+    try:
         if uid is None:
             return EnrollResult(ok=False, error="Nhân viên chưa có trên thiết bị, vui lòng Sync NV trước")
         try:
             # temp_id=0: chỉ số ngón tay (finger index) mặc định -- chỉ nhánh
             # vân tay tới được đây, "face" đã bị chặn ở kiểm tra phía trên.
-            conn.enroll_user(uid=uid, temp_id=0, user_id=device_user_id)
-        except ZKErrorResponse:
-            return EnrollResult(ok=False, error="Thiết bị từ chối yêu cầu đăng ký sinh trắc học")
+            done = conn.enroll_user(uid=uid, temp_id=0, user_id=device_user_id)
+        except (ZKError, OSError):
+            return EnrollResult(
+                ok=False, error="Mất kết nối hoặc hết thời gian chờ trong lúc đăng ký sinh trắc học"
+            )
+        if not done:
+            return EnrollResult(
+                ok=False, error="Đăng ký không thành công (hết thời gian chờ hoặc quét lỗi) -- thử lại"
+            )
         return EnrollResult(ok=True)
     finally:
-        conn.disconnect()
+        try:
+            conn.disconnect()
+        except Exception:
+            pass
 
 
 def delete_user(
@@ -115,12 +139,18 @@ def delete_user(
 
     try:
         uid = _find_uid(conn, device_user_id)
+    except (ZKError, OSError):
+        return EnrollResult(ok=False, error="Không kết nối được thiết bị")
+    try:
         if uid is None:
             return EnrollResult(ok=False, error="Nhân viên chưa có trên thiết bị")
         try:
             conn.delete_user(uid=uid)
-        except ZKErrorResponse:
+        except (ZKError, OSError):
             return EnrollResult(ok=False, error="Thiết bị từ chối yêu cầu xoá nhân viên")
         return EnrollResult(ok=True)
     finally:
-        conn.disconnect()
+        try:
+            conn.disconnect()
+        except Exception:
+            pass

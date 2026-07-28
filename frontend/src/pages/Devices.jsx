@@ -25,11 +25,16 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
 
   async function submit() {
     setSaveError('');
+    const payload = {
+      ...form,
+      office_id: form.office_id || null,
+      ip_address: form.ip_address || null,
+    };
     try {
       if (editingId) {
-        await updateDevice(editingId, form);
+        await updateDevice(editingId, payload);
       } else {
-        await createDevice(form);
+        await createDevice(payload);
       }
       setOpen(false);
       setEditingId(null);

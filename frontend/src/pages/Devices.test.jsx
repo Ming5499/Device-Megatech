@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/authStore';
 vi.mock('../api/devices', () => ({
   getDevices: vi.fn(),
   createDevice: vi.fn(),
+  updateDevice: vi.fn(),
   pingDevice: vi.fn(),
   syncDeviceTime: vi.fn(),
   syncDeviceUsers: vi.fn(),
@@ -14,7 +15,7 @@ vi.mock('../api/devices', () => ({
 }));
 vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
 
-import { getDevices, pingDevice, getDeviceEvents, createKioskToken } from '../api/devices';
+import { getDevices, updateDevice, pingDevice, getDeviceEvents, createKioskToken } from '../api/devices';
 import { getOffices } from '../api/offices';
 
 describe('Devices', () => {
@@ -60,5 +61,25 @@ describe('Devices', () => {
       expect(createKioskToken).toHaveBeenCalledWith('dev1');
     });
     expect(await screen.findByText('https://domain/kiosk?t=abc123')).toBeInTheDocument();
+  });
+
+  it('edits a device with no office/IP and normalizes empty fields to null', async () => {
+    getDevices.mockResolvedValue([
+      { id: 'dev1', name: 'May cong 1', serial_number: 'SN001', ip_address: null, port: 4370, office: null, last_online_at: null, status: 'offline', firmware_version: '1.0', comm_key: 0 },
+    ]);
+    updateDevice.mockResolvedValue({});
+    render(<Devices />);
+    await screen.findByText('May cong 1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa' }));
+    fireEvent.change(screen.getByLabelText('Mã số kết nối'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => {
+      expect(updateDevice).toHaveBeenCalledWith(
+        'dev1',
+        expect.objectContaining({ office_id: null, ip_address: null })
+      );
+    });
   });
 });

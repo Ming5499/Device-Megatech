@@ -12,6 +12,7 @@ vi.mock('../api/employees', () => ({
   uploadEmployeePhoto: vi.fn(),
   importEmployees: vi.fn(),
   enrollBiometric: vi.fn(),
+  removeFromDevice: vi.fn(),
 }));
 vi.mock('../api/devices', () => ({ getDevices: vi.fn() }));
 vi.mock('../api/departments', () => ({ getDepartments: vi.fn() }));
@@ -20,7 +21,7 @@ vi.mock('../api/offices', () => ({ getOffices: vi.fn() }));
 vi.mock('../api/attendance', () => ({ getCalendar: vi.fn() }));
 vi.mock('../api/reports', () => ({ getMonthlyReport: vi.fn() }));
 
-import { getEmployees, createEmployee, updateEmployee, uploadEmployeePhoto, importEmployees, enrollBiometric } from '../api/employees';
+import { getEmployees, createEmployee, updateEmployee, uploadEmployeePhoto, importEmployees, enrollBiometric, removeFromDevice } from '../api/employees';
 import { getDevices } from '../api/devices';
 import { getDepartments } from '../api/departments';
 import { getShifts } from '../api/shifts';
@@ -160,6 +161,22 @@ describe('Employees', () => {
       expect(enrollBiometric).toHaveBeenCalledWith('e1', { device_id: 'dev1', biometric_type: 'fingerprint' });
     });
     expect(await screen.findByText('Đã gửi lệnh — yêu cầu nhân viên tới thiết bị để hoàn tất đăng ký')).toBeInTheDocument();
+  });
+
+  it('removes an employee from a selected device and shows the confirmation message', async () => {
+    getDevices.mockResolvedValue([{ id: 'dev1', name: 'May Cong Chinh', office: null }]);
+    removeFromDevice.mockResolvedValue({ message: 'Đã xoá nhân viên khỏi thiết bị' });
+    render(<Employees />);
+    await screen.findByText('Nguyen Van A');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá khỏi thiết bị' }));
+    fireEvent.change(screen.getByLabelText('Thiết bị'), { target: { value: 'dev1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xoá' }));
+
+    await waitFor(() => {
+      expect(removeFromDevice).toHaveBeenCalledWith('e1', { device_id: 'dev1' });
+    });
+    expect(await screen.findByText('Đã xoá nhân viên khỏi thiết bị')).toBeInTheDocument();
   });
 
   it('does not show the enroll button for an employee with no device_user_id', async () => {
