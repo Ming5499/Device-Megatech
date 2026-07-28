@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError
@@ -29,6 +30,8 @@ async def create_allocations(
         raise AppError(400, "INVALID_DATE_RANGE", "Ngày hết hạn phải sau ngày bắt đầu")
     if not employee_ids:
         raise AppError(400, "NO_EMPLOYEES", "Phải chọn ít nhất 1 nhân viên")
+    if days_granted <= 0:
+        raise AppError(400, "INVALID_DAYS_GRANTED", "Số ngày cấp phải lớn hơn 0")
 
     now = datetime.now(timezone.utc)
     allocations = []
@@ -40,7 +43,13 @@ async def create_allocations(
         )
         db.add(allocation)
         allocations.append(allocation)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "leave_allocations_employee_id_fkey" in str(exc.orig):
+            raise AppError(404, "NOT_FOUND", "Không tìm thấy nhân viên")
+        raise
     for a in allocations:
         await db.refresh(a)
     return allocations

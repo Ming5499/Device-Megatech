@@ -124,3 +124,60 @@ async def test_employee_cannot_create_allocation(client, db_session):
     )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_allocation_with_zero_days_granted_returns_400(client, db_session):
+    token, _ = await _login_as(client, db_session, "hr3@company.com", role="HR")
+    emp_id = await _insert_employee(db_session, "NV Zero")
+    type_id = await _insert_leave_type(db_session)
+
+    response = await client.post(
+        "/api/leave-allocations",
+        json={
+            "employee_ids": [emp_id], "leave_type_id": type_id,
+            "days_granted": 0, "valid_from": "2026-01-01", "valid_to": "2026-12-31",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_DAYS_GRANTED"
+
+
+@pytest.mark.asyncio
+async def test_allocation_with_negative_days_granted_returns_400(client, db_session):
+    token, _ = await _login_as(client, db_session, "hr4@company.com", role="HR")
+    emp_id = await _insert_employee(db_session, "NV Negative")
+    type_id = await _insert_leave_type(db_session)
+
+    response = await client.post(
+        "/api/leave-allocations",
+        json={
+            "employee_ids": [emp_id], "leave_type_id": type_id,
+            "days_granted": -5, "valid_from": "2026-01-01", "valid_to": "2026-12-31",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_DAYS_GRANTED"
+
+
+@pytest.mark.asyncio
+async def test_allocation_with_nonexistent_employee_returns_404(client, db_session):
+    token, _ = await _login_as(client, db_session, "hr5@company.com", role="HR")
+    nonexistent_emp_id = str(uuid.uuid4())
+    type_id = await _insert_leave_type(db_session)
+
+    response = await client.post(
+        "/api/leave-allocations",
+        json={
+            "employee_ids": [nonexistent_emp_id], "leave_type_id": type_id,
+            "days_granted": 12, "valid_from": "2026-01-01", "valid_to": "2026-12-31",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
