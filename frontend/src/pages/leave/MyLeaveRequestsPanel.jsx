@@ -24,7 +24,7 @@ function MyLeaveRequestsPanel() {
   const isHrOrDirector = user.role === 'HR' || user.role === 'DIRECTOR';
   const { requests, error, refetch } = useLeaveRequests({ emp_id: user.id });
   const { leaveTypes } = useLeaveTypes();
-  const { employees } = useEmployees({ page: 1, per_page: 200 });
+  const { employees } = useEmployees({ page: 1, per_page: 200 }, { enabled: isHrOrDirector });
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
