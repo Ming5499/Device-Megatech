@@ -1,11 +1,13 @@
 import asyncio
 import ipaddress
+import logging
 import secrets
 import time
 import uuid
 from datetime import date as date_type, datetime, time as time_type, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +19,9 @@ from app.models.device_event import DeviceEvent
 from app.models.employee import Employee
 from app.models.office import Office
 from app.schemas.device import _is_device_address
+from app.services import zk_tcp_client
+
+logger = logging.getLogger(__name__)
 
 ONLINE_THRESHOLD = timedelta(minutes=2)
 # docs/decisions.md (2026-07-19, [backend, jobs]): device timestamps are Vietnam local
@@ -178,23 +183,56 @@ async def sync_user_to_device(db: AsyncSession, device_id: str, employee: Employ
     return await enqueue_command(db, device_id, command_text)
 
 
-BIOMETRIC_BACKUPNUM = {"fingerprint": 1, "face": 50}
+def _run_enrollment_and_log(ip: str, port: int, comm_key: int, device_user_id: str, biometric_type: str) -> None:
+    """Chạy ở background task (sau khi response đã trả về cho web) -- enroll_user() của
+    pyzk block đồng bộ suốt chu trình quét (tới ~3 phút, xác nhận qua đọc mã nguồn pyzk
+    ở Task 3), nên không thể await trực tiếp trong request handler. Kết quả thật của việc
+    đăng ký (thành công hay không) không trả về được cho web nữa -- chỉ log phía server.
+    Tín hiệu thành công thật sự là employees.fingerprint_enrolled_at được set qua kênh
+    ADMS FP push riêng (_handle_biometric_enrollment_push trong webhook.py), độc lập với
+    lệnh TCP này."""
+    result = zk_tcp_client.trigger_enrollment(ip, port, comm_key, device_user_id, biometric_type)
+    if not result.ok:
+        logger.error(
+            "Biometric enrollment trigger failed for device_user_id=%s (%s): %s",
+            device_user_id, biometric_type, result.error,
+        )
 
 
-async def start_biometric_enrollment(db: AsyncSession, device_id: str, employee: Employee, biometric_type: str) -> DeviceCommand:
+async def start_biometric_enrollment(
+    db: AsyncSession, background_tasks: BackgroundTasks, device_id: str, employee: Employee, biometric_type: str
+) -> None:
     if not employee.device_user_id:
         raise AppError(400, "NO_DEVICE_USER_ID", "Nhân viên chưa có Mã nhân viên (Device User ID)")
-    backupnum = BIOMETRIC_BACKUPNUM[biometric_type]
-    # CONFIRMED BROKEN on real SenseFace 4A hardware (2026-07-28): device returns
-    # Return=-1002 ("Device Not Support") for this command over the ADMS command-queue
-    # channel. STARTENROLL is actually a binary CMD_STARTENROLL packet belonging to the
-    # separate TCP/SDK protocol (port 4370), not an ADMS text command -- this whole
-    # function cannot work as written without a different transport. See docs/decisions.md
-    # (2026-07-28, [backend, devices]) before changing this -- no fix decided yet.
-    command_text = f"STARTENROLL PIN={employee.device_user_id}&BACKUPNUM={backupnum}"
-    cmd = await enqueue_command(db, device_id, command_text)
-    await db.commit()
-    return cmd
+    if biometric_type != "fingerprint":
+        # pyzk (thư viện TCP/SDK đang dùng) không hỗ trợ enroll khuôn mặt -- xác nhận qua
+        # đọc mã nguồn pyzk ở Task 3, không phải giả định. Từ chối ngay, đồng bộ, TRƯỚC khi
+        # queue background task -- không có lý do gì để chạy nền một việc chắc chắn thất bại.
+        raise AppError(400, "BIOMETRIC_TYPE_NOT_SUPPORTED", "Loại sinh trắc học này chưa được hỗ trợ kích hoạt từ xa")
+    device = await get_device_or_404(db, device_id)
+    if not device.ip_address:
+        raise AppError(400, "NO_IP_ADDRESS", "Thiết bị chưa có địa chỉ IP")
+    background_tasks.add_task(
+        _run_enrollment_and_log,
+        str(device.ip_address), device.port, device.comm_key, employee.device_user_id, biometric_type,
+    )
+
+
+async def remove_user_from_device(
+    db: AsyncSession, device_id: str, employee: Employee
+) -> zk_tcp_client.EnrollResult:
+    if not employee.device_user_id:
+        raise AppError(400, "NO_DEVICE_USER_ID", "Nhân viên chưa có Mã nhân viên (Device User ID)")
+    device = await get_device_or_404(db, device_id)
+    if not device.ip_address:
+        raise AppError(400, "NO_IP_ADDRESS", "Thiết bị chưa có địa chỉ IP")
+    result = await asyncio.to_thread(
+        zk_tcp_client.delete_user,
+        str(device.ip_address), device.port, device.comm_key, employee.device_user_id,
+    )
+    if not result.ok:
+        raise AppError(502, "REMOVE_FAILED", result.error)
+    return result
 
 
 async def sync_all_users_to_device(db: AsyncSession, device_id: str) -> int:

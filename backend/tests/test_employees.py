@@ -356,14 +356,24 @@ async def test_update_employee_changing_note_value_resets_acknowledged_at(client
 
 
 @pytest.mark.asyncio
-async def test_enroll_biometric_queues_command_for_fingerprint(client, db_session):
+async def test_enroll_biometric_fires_background_task_and_returns_immediately(client, db_session, monkeypatch):
+    calls = []
+
+    def fake_trigger_enrollment(ip, port, comm_key, device_user_id, biometric_type):
+        calls.append((ip, port, comm_key, device_user_id, biometric_type))
+        from app.services.zk_tcp_client import EnrollResult
+        return EnrollResult(ok=True)
+
+    monkeypatch.setattr("app.services.device_service.zk_tcp_client.trigger_enrollment", fake_trigger_enrollment)
+
     token = await _login_as(client, db_session, "hr-enroll1@company.com")
     emp_id = await _insert_employee(db_session, "target-enroll1@company.com")
     await db_session.execute(text("UPDATE employees SET device_user_id = '1001' WHERE id = :id"), {"id": emp_id})
     device_id = str(uuid.uuid4())
     await db_session.execute(
-        text("INSERT INTO devices (id, name, serial_number, device_token, port, last_attlog_stamp, is_active) "
-             "VALUES (:id, 'Test Device', 'ENRDEV001', 'tok', 4370, 0, true)"),
+        text("INSERT INTO devices (id, name, serial_number, device_token, ip_address, port, comm_key, "
+             "last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'ENRDEV001', 'tok', '192.168.1.50', 4370, 123456, 0, true)"),
         {"id": device_id},
     )
     await db_session.commit()
@@ -376,21 +386,32 @@ async def test_enroll_biometric_queues_command_for_fingerprint(client, db_sessio
 
     assert response.status_code == 200
     assert "message" in response.json()["data"]
-    result = await db_session.execute(
-        text("SELECT command_text FROM device_commands WHERE device_id = :id"), {"id": device_id}
-    )
-    assert result.scalar_one() == "STARTENROLL PIN=1001&BACKUPNUM=1"
+    # httpx's ASGITransport awaits the whole ASGI cycle including BackgroundTasks, so by
+    # the time this await returns, the (fake, instant) background call has already run --
+    # this assertion is deterministic in tests even though production requests return to
+    # the real browser before the background task finishes.
+    assert calls == [("192.168.1.50", 4370, 123456, "1001", "fingerprint")]
 
 
 @pytest.mark.asyncio
-async def test_enroll_biometric_queues_command_for_face(client, db_session):
+async def test_enroll_biometric_rejects_face_before_queuing_background_task(client, db_session, monkeypatch):
+    calls = []
+
+    def fake_trigger_enrollment(*args, **kwargs):
+        calls.append(args)
+        from app.services.zk_tcp_client import EnrollResult
+        return EnrollResult(ok=True)
+
+    monkeypatch.setattr("app.services.device_service.zk_tcp_client.trigger_enrollment", fake_trigger_enrollment)
+
     token = await _login_as(client, db_session, "hr-enroll2@company.com")
     emp_id = await _insert_employee(db_session, "target-enroll2@company.com")
     await db_session.execute(text("UPDATE employees SET device_user_id = '1002' WHERE id = :id"), {"id": emp_id})
     device_id = str(uuid.uuid4())
     await db_session.execute(
-        text("INSERT INTO devices (id, name, serial_number, device_token, port, last_attlog_stamp, is_active) "
-             "VALUES (:id, 'Test Device', 'ENRDEV002', 'tok', 4370, 0, true)"),
+        text("INSERT INTO devices (id, name, serial_number, device_token, ip_address, port, comm_key, "
+             "last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'ENRDEV002', 'tok', '192.168.1.51', 4370, 0, 0, true)"),
         {"id": device_id},
     )
     await db_session.commit()
@@ -401,11 +422,65 @@ async def test_enroll_biometric_queues_command_for_face(client, db_session):
         headers={"Authorization": f"Bearer {token}"},
     )
 
-    assert response.status_code == 200
-    result = await db_session.execute(
-        text("SELECT command_text FROM device_commands WHERE device_id = :id"), {"id": device_id}
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "BIOMETRIC_TYPE_NOT_SUPPORTED"
+    assert calls == []  # never reached the background task -- rejected synchronously first
+
+
+@pytest.mark.asyncio
+async def test_remove_from_device_success(client, db_session, monkeypatch):
+    calls = []
+
+    def fake_delete_user(ip, port, comm_key, device_user_id, zk_factory=None):
+        calls.append((ip, port, comm_key, device_user_id))
+        from app.services.zk_tcp_client import EnrollResult
+        return EnrollResult(ok=True)
+
+    monkeypatch.setattr("app.services.device_service.zk_tcp_client.delete_user", fake_delete_user)
+
+    token = await _login_as(client, db_session, "hr-remove1@company.com")
+    emp_id = await _insert_employee(db_session, "target-remove1@company.com")
+    await db_session.execute(text("UPDATE employees SET device_user_id = '2001' WHERE id = :id"), {"id": emp_id})
+    device_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO devices (id, name, serial_number, device_token, ip_address, port, comm_key, "
+             "last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'RMDEV001', 'tok', '192.168.1.60', 4370, 0, 0, true)"),
+        {"id": device_id},
     )
-    assert result.scalar_one() == "STARTENROLL PIN=1002&BACKUPNUM=50"
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/remove-from-device",
+        json={"device_id": device_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert calls == [("192.168.1.60", 4370, 0, "2001")]
+
+
+@pytest.mark.asyncio
+async def test_remove_from_device_rejects_employee_without_device_user_id(client, db_session):
+    token = await _login_as(client, db_session, "hr-remove2@company.com")
+    emp_id = await _insert_employee(db_session, "target-remove2@company.com")
+    device_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO devices (id, name, serial_number, device_token, port, comm_key, "
+             "last_attlog_stamp, is_active) "
+             "VALUES (:id, 'Test Device', 'RMDEV002', 'tok', 4370, 0, 0, true)"),
+        {"id": device_id},
+    )
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/employees/{emp_id}/remove-from-device",
+        json={"device_id": device_id},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "NO_DEVICE_USER_ID"
 
 
 @pytest.mark.asyncio

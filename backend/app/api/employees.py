@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_role
 from app.db.deps import get_db
 from app.schemas.common import success_response
-from app.schemas.employee import EmployeeCreate, EmployeeUpdate, BiometricEnrollmentRequest
+from app.schemas.employee import EmployeeCreate, EmployeeUpdate, BiometricEnrollmentRequest, DeviceRemovalRequest
 from app.services import device_service
 from app.services import employee_import_service
 from app.services import employee_service
@@ -109,10 +109,26 @@ async def upload_employee_photo(
 async def enroll_biometric(
     employee_id: str,
     payload: BiometricEnrollmentRequest,
+    background_tasks: BackgroundTasks,
     current: dict = Depends(require_role("DIRECTOR", "HR")),
     db: AsyncSession = Depends(get_db),
 ):
     employee = await employee_service.get_employee_or_404(db, employee_id)
     await device_service.get_device_or_404(db, payload.device_id)
-    await device_service.start_biometric_enrollment(db, payload.device_id, employee, payload.biometric_type)
-    return success_response({"message": "Đã gửi lệnh — yêu cầu nhân viên tới thiết bị để hoàn tất đăng ký"})
+    await device_service.start_biometric_enrollment(
+        db, background_tasks, payload.device_id, employee, payload.biometric_type
+    )
+    return success_response({"message": "Đã gửi lệnh xuống thiết bị — yêu cầu nhân viên tới thiết bị để hoàn tất đăng ký vân tay"})
+
+
+@router.post("/{employee_id}/remove-from-device")
+async def remove_from_device(
+    employee_id: str,
+    payload: DeviceRemovalRequest,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    employee = await employee_service.get_employee_or_404(db, employee_id)
+    await device_service.get_device_or_404(db, payload.device_id)
+    await device_service.remove_user_from_device(db, payload.device_id, employee)
+    return success_response({"message": "Đã xoá nhân viên khỏi thiết bị"})

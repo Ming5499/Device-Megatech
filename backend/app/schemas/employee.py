@@ -52,3 +52,7 @@ class EmployeeUpdate(BaseModel):
 class BiometricEnrollmentRequest(BaseModel):
     device_id: str
     biometric_type: Literal["fingerprint", "face"]
+
+
+class DeviceRemovalRequest(BaseModel):
+    device_id: str
