@@ -572,6 +572,14 @@ git commit -m "feat: add zk_tcp_client module wrapping pyzk for enroll-trigger +
 
 ### Task 4: Wire `zk_tcp_client` vào `device_service.py` + API xoá NV khỏi máy
 
+**[CẬP NHẬT 2026-07-29 sau khi Task 3 xác nhận trên mã nguồn thật của `pyzk==0.9`]** 2 giả định gốc của task này đã được xác nhận SAI khi Task 3 đọc trực tiếp mã nguồn `pyzk`:
+1. `enroll_user()` **block đồng bộ suốt chu trình quét vân tay** (tối đa 3 lần, mỗi lần socket timeout 60s — có thể treo tới ~3 phút), KHÔNG trả về ngay sau khi kích hoạt như hy vọng ban đầu.
+2. `pyzk` **hoàn toàn không hỗ trợ đăng ký khuôn mặt** — `zk_tcp_client.trigger_enrollment()` giờ từ chối `biometric_type="face"` ngay lập tức (không kết nối máy), khác với thiết kế gốc coi `face` là 1 loại được hỗ trợ ngang hàng `fingerprint`.
+
+Người dùng đã quyết định (2026-07-29): dùng **FastAPI `BackgroundTasks`** để chạy lệnh enroll vân tay ở nền, trả response ngay cho web — đánh đổi: KHÔNG còn báo lỗi đồng bộ rõ ràng ngay lập tức (sai comm_key/mất kết nối chỉ log phía server, xem `_run_enrollment_and_log` bên dưới), đổi lại API không bao giờ treo lâu. Toàn bộ nội dung Task 4 dưới đây đã viết lại theo quyết định này — **không dùng `asyncio.to_thread` + `await` trực tiếp như văn bản gốc nữa**.
+
+Lưu ý: `remove_user_from_device` (xoá NV khỏi máy) KHÔNG đổi — `pyzk`'s `delete_user()` là 1 request-response đơn giản, không có lý do để block lâu như `enroll_user()` (không chờ tương tác vật lý của người dùng), nên vẫn `await` trực tiếp qua `asyncio.to_thread` để giữ khả năng báo lỗi đồng bộ rõ ràng.
+
 **Files:**
 - Modify: `backend/app/services/device_service.py`
 - Modify: `backend/app/schemas/employee.py`
@@ -580,7 +588,7 @@ git commit -m "feat: add zk_tcp_client module wrapping pyzk for enroll-trigger +
 
 **Interfaces:**
 - Consumes: `zk_tcp_client.trigger_enrollment`/`delete_user` (Task 3), `Device.comm_key` (Task 1).
-- Produces: `device_service.start_biometric_enrollment(db, device_id, employee, biometric_type) -> zk_tcp_client.EnrollResult` (đổi return type, không còn `DeviceCommand`); `device_service.remove_user_from_device(db, device_id, employee) -> zk_tcp_client.EnrollResult` (mới); endpoint `POST /api/employees/{id}/remove-from-device` — Task 6 (frontend) dùng.
+- Produces: `device_service.start_biometric_enrollment(db, background_tasks, device_id, employee, biometric_type) -> None` (đổi hoàn toàn — chạy nền, không trả `EnrollResult` nữa); `device_service.remove_user_from_device(db, device_id, employee) -> zk_tcp_client.EnrollResult` (giữ nguyên thiết kế gốc — vẫn await trực tiếp); endpoint `POST /api/employees/{id}/remove-from-device` — Task 6 (frontend) dùng.
 
 **Lưu ý quan trọng:** 2 test hiện có `test_enroll_biometric_queues_command_for_fingerprint`/`test_enroll_biometric_queues_command_for_face` (`backend/tests/test_employees.py`) assert `device_commands.command_text == "STARTENROLL PIN=...&BACKUPNUM=..."` — assert này SẼ SAI sau khi đổi implementation (không còn dùng `device_commands` cho lệnh này nữa). Phải sửa lại 2 test này trong task này, không được bỏ qua.
 
@@ -589,10 +597,10 @@ git commit -m "feat: add zk_tcp_client module wrapping pyzk for enroll-trigger +
 Tìm và **thay thế toàn bộ** 2 hàm test `test_enroll_biometric_queues_command_for_fingerprint` và `test_enroll_biometric_queues_command_for_face` (dòng ~358-408) bằng:
 ```python
 @pytest.mark.asyncio
-async def test_enroll_biometric_triggers_tcp_enrollment(client, db_session, monkeypatch):
+async def test_enroll_biometric_fires_background_task_and_returns_immediately(client, db_session, monkeypatch):
     calls = []
 
-    def fake_trigger_enrollment(ip, port, comm_key, device_user_id, biometric_type, zk_factory=None):
+    def fake_trigger_enrollment(ip, port, comm_key, device_user_id, biometric_type):
         calls.append((ip, port, comm_key, device_user_id, biometric_type))
         from app.services.zk_tcp_client import EnrollResult
         return EnrollResult(ok=True)
@@ -619,14 +627,21 @@ async def test_enroll_biometric_triggers_tcp_enrollment(client, db_session, monk
 
     assert response.status_code == 200
     assert "message" in response.json()["data"]
+    # httpx's ASGITransport awaits the whole ASGI cycle including BackgroundTasks, so by
+    # the time this await returns, the (fake, instant) background call has already run --
+    # this assertion is deterministic in tests even though production requests return to
+    # the real browser before the background task finishes.
     assert calls == [("192.168.1.50", 4370, 123456, "1001", "fingerprint")]
 
 
 @pytest.mark.asyncio
-async def test_enroll_biometric_returns_502_when_tcp_call_fails(client, db_session, monkeypatch):
-    def fake_trigger_enrollment(ip, port, comm_key, device_user_id, biometric_type, zk_factory=None):
+async def test_enroll_biometric_rejects_face_before_queuing_background_task(client, db_session, monkeypatch):
+    calls = []
+
+    def fake_trigger_enrollment(*args, **kwargs):
+        calls.append(args)
         from app.services.zk_tcp_client import EnrollResult
-        return EnrollResult(ok=False, error="Không kết nối được thiết bị")
+        return EnrollResult(ok=True)
 
     monkeypatch.setattr("app.services.device_service.zk_tcp_client.trigger_enrollment", fake_trigger_enrollment)
 
@@ -648,11 +663,12 @@ async def test_enroll_biometric_returns_502_when_tcp_call_fails(client, db_sessi
         headers={"Authorization": f"Bearer {token}"},
     )
 
-    assert response.status_code == 502
-    assert response.json()["error"]["message"] == "Không kết nối được thiết bị"
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "BIOMETRIC_TYPE_NOT_SUPPORTED"
+    assert calls == []  # never reached the background task -- rejected synchronously first
 ```
 
-Giữ nguyên các test còn lại trong file (`test_enroll_biometric_rejects_employee_without_device_user_id`, `test_enroll_biometric_rejects_unknown_device`) — không đổi, vẫn phải pass.
+Giữ nguyên các test còn lại trong file (`test_enroll_biometric_rejects_employee_without_device_user_id`, `test_enroll_biometric_rejects_unknown_device`) — không đổi, vẫn phải pass (chúng test các lỗi đồng bộ trước khi background task được queue, hành vi đó không đổi).
 
 Thêm test mới cho endpoint xoá NV khỏi máy, đặt ngay sau các test enroll:
 ```python
@@ -719,28 +735,56 @@ Expected: các test enroll cũ (giờ đã thay nội dung) FAIL vì implementat
 
 - [ ] **Step 3: Sửa `device_service.py`**
 
-Thêm import ở đầu file (`from app.services import zk_tcp_client` — import module, KHÔNG import trực tiếp 2 hàm, để `monkeypatch.setattr("app.services.device_service.zk_tcp_client.trigger_enrollment", ...)` trong test hoạt động đúng):
+Thêm import ở đầu file:
 ```python
+import logging
+
+from fastapi import BackgroundTasks
+
 from app.services import zk_tcp_client
 ```
+(import module `zk_tcp_client`, KHÔNG import trực tiếp 2 hàm, để `monkeypatch.setattr("app.services.device_service.zk_tcp_client.trigger_enrollment", ...)` trong test hoạt động đúng)
 
-Xoá hoàn toàn `BIOMETRIC_BACKUPNUM` và thay `start_biometric_enrollment()`:
+Thêm 1 dòng ngay dưới các import, trước hàm đầu tiên:
 ```python
+logger = logging.getLogger(__name__)
+```
+
+Xoá hoàn toàn `BIOMETRIC_BACKUPNUM` và thay `start_biometric_enrollment()` bằng (LƯU Ý: khác hẳn thiết kế `await asyncio.to_thread` trực tiếp — đây là bản đã cập nhật theo quyết định BackgroundTasks):
+```python
+def _run_enrollment_and_log(ip: str, port: int, comm_key: int, device_user_id: str, biometric_type: str) -> None:
+    """Chạy ở background task (sau khi response đã trả về cho web) -- enroll_user() của
+    pyzk block đồng bộ suốt chu trình quét (tới ~3 phút, xác nhận qua đọc mã nguồn pyzk
+    ở Task 3), nên không thể await trực tiếp trong request handler. Kết quả thật của việc
+    đăng ký (thành công hay không) không trả về được cho web nữa -- chỉ log phía server.
+    Tín hiệu thành công thật sự là employees.fingerprint_enrolled_at được set qua kênh
+    ADMS FP push riêng (_handle_biometric_enrollment_push trong webhook.py), độc lập với
+    lệnh TCP này."""
+    result = zk_tcp_client.trigger_enrollment(ip, port, comm_key, device_user_id, biometric_type)
+    if not result.ok:
+        logger.error(
+            "Biometric enrollment trigger failed for device_user_id=%s (%s): %s",
+            device_user_id, biometric_type, result.error,
+        )
+
+
 async def start_biometric_enrollment(
-    db: AsyncSession, device_id: str, employee: Employee, biometric_type: str
-) -> zk_tcp_client.EnrollResult:
+    db: AsyncSession, background_tasks: BackgroundTasks, device_id: str, employee: Employee, biometric_type: str
+) -> None:
     if not employee.device_user_id:
         raise AppError(400, "NO_DEVICE_USER_ID", "Nhân viên chưa có Mã nhân viên (Device User ID)")
+    if biometric_type != "fingerprint":
+        # pyzk (thư viện TCP/SDK đang dùng) không hỗ trợ enroll khuôn mặt -- xác nhận qua
+        # đọc mã nguồn pyzk ở Task 3, không phải giả định. Từ chối ngay, đồng bộ, TRƯỚC khi
+        # queue background task -- không có lý do gì để chạy nền một việc chắc chắn thất bại.
+        raise AppError(400, "BIOMETRIC_TYPE_NOT_SUPPORTED", "Loại sinh trắc học này chưa được hỗ trợ kích hoạt từ xa")
     device = await get_device_or_404(db, device_id)
     if not device.ip_address:
         raise AppError(400, "NO_IP_ADDRESS", "Thiết bị chưa có địa chỉ IP")
-    result = await asyncio.to_thread(
-        zk_tcp_client.trigger_enrollment,
+    background_tasks.add_task(
+        _run_enrollment_and_log,
         str(device.ip_address), device.port, device.comm_key, employee.device_user_id, biometric_type,
     )
-    if not result.ok:
-        raise AppError(502, "ENROLL_FAILED", result.error)
-    return result
 
 
 async def remove_user_from_device(
@@ -760,9 +804,9 @@ async def remove_user_from_device(
     return result
 ```
 
-Đặt 2 hàm này ở đúng vị trí `start_biometric_enrollment` cũ đang đứng (giữa `sync_all_users_to_device` và phần còn lại) — xoá code cũ hoàn toàn, không giữ lại đường ADMS cho riêng lệnh này.
+Đặt các hàm này ở đúng vị trí `start_biometric_enrollment` cũ đang đứng (giữa `sync_all_users_to_device` và phần còn lại) — xoá code cũ hoàn toàn, không giữ lại đường ADMS cho riêng lệnh này.
 
-- [ ] **Step 4: Thêm schema + endpoint xoá NV khỏi máy**
+- [ ] **Step 4: Thêm schema + endpoint xoá NV khỏi máy + sửa endpoint enroll để truyền `BackgroundTasks`**
 
 `backend/app/schemas/employee.py` — thêm class mới ngay dưới `BiometricEnrollmentRequest`:
 ```python
@@ -770,8 +814,23 @@ class DeviceRemovalRequest(BaseModel):
     device_id: str
 ```
 
-`backend/app/api/employees.py` — thêm import `DeviceRemovalRequest`, thêm route mới ngay sau `enroll_biometric`:
+`backend/app/api/employees.py` — thêm import `BackgroundTasks` từ `fastapi` và `DeviceRemovalRequest`. Sửa `enroll_biometric` để nhận `background_tasks: BackgroundTasks` (FastAPI tự inject, không cần `Depends`) và truyền xuống service; message đổi vì giờ là fire-and-forget:
 ```python
+@router.post("/{employee_id}/enroll-biometric")
+async def enroll_biometric(
+    employee_id: str,
+    payload: BiometricEnrollmentRequest,
+    background_tasks: BackgroundTasks,
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    employee = await employee_service.get_employee_or_404(db, employee_id)
+    await device_service.start_biometric_enrollment(
+        db, background_tasks, payload.device_id, employee, payload.biometric_type
+    )
+    return success_response({"message": "Đã gửi lệnh xuống thiết bị — yêu cầu nhân viên tới thiết bị để hoàn tất đăng ký vân tay"})
+
+
 @router.post("/{employee_id}/remove-from-device")
 async def remove_from_device(
     employee_id: str,
@@ -799,7 +858,7 @@ Expected: PASS toàn bộ (test `test_e2e_smoke.py` này bị deselect theo conv
 
 ```bash
 git add backend/app/services/device_service.py backend/app/schemas/employee.py backend/app/api/employees.py backend/tests/test_employees.py
-git commit -m "feat: switch enroll-trigger to TCP/pyzk, add remove-from-device endpoint"
+git commit -m "feat: switch enroll-trigger to TCP/pyzk (background task), add remove-from-device endpoint"
 ```
 
 ---
@@ -1082,28 +1141,34 @@ ghi lại.
 
 ## 1. Test kích hoạt đăng ký vân tay (enroll trigger)
 
+**[CẬP NHẬT 2026-07-29]** Task 3 đã xác nhận qua đọc mã nguồn `pyzk` thật: `enroll_user()` block
+đồng bộ suốt chu trình quét (tới ~3 phút) -- rủi ro #1 đã CONFIRMED, không còn là nghi vấn. Task 4
+đã xử lý bằng FastAPI `BackgroundTasks` (chạy nền, web trả về ngay, không còn báo lỗi đồng bộ tức
+thì -- chỉ log phía server nếu enroll thất bại). Checklist dưới đây cập nhật theo đúng hành vi mới.
+
 - [ ] Trang Nhân viên → nhân viên test → "Đăng ký sinh trắc học" → Vân tay → chọn thiết bị →
       Gửi lệnh.
-- [ ] **Quan sát**: request có trả về NHANH (vài giây) hay bị treo lâu? Nếu treo lâu (chờ hết
-      chu trình quét 3 lần) -- xác nhận rủi ro #1 trong `zk_tcp_client.py`'s docstring là ĐÚNG,
-      cần sửa để chạy trong background thread thay vì await trực tiếp.
-- [ ] Màn hình máy có tự chuyển sang chế độ đăng ký vân tay cho đúng nhân viên đó không?
-  - Nếu KHÔNG: web trả lỗi gì? Đối chiếu lỗi thật với 3 nhánh lỗi đã code
+- [ ] **Quan sát**: web phải trả về NGAY (vài trăm ms, không chờ máy) với thông báo "Đã gửi lệnh
+      xuống thiết bị...". Nếu request bị treo lâu -- có gì đó sai với việc dùng `BackgroundTasks`,
+      cần xem lại `start_biometric_enrollment()`.
+- [ ] Vài giây sau (máy poll heartbeat), màn hình máy có tự chuyển sang chế độ đăng ký vân tay cho
+      đúng nhân viên đó không?
+  - Nếu KHÔNG: xem log server (`_run_enrollment_and_log` ghi log lỗi ở mức `logger.error`) --
+    đối chiếu với 3 nhánh lỗi đã code trong `zk_tcp_client.py`
     (`Không kết nối được thiết bị` / `Nhân viên chưa có trên thiết bị` / `Sai mã số kết nối`) --
     nếu máy trả lỗi khác không khớp nhánh nào, cần thêm xử lý.
 - [ ] Nếu vào đúng chế độ đăng ký: quét vân tay theo hướng dẫn trên máy. Xác nhận
       `employees.fingerprint_enrolled_at` được set đúng (kênh ADMS FP push, không đổi từ
       trước, chỉ xác nhận vẫn hoạt động cùng luồng mới).
 
-## 2. Test kích hoạt đăng ký khuôn mặt
+## 2. Đăng ký khuôn mặt -- đã xác nhận KHÔNG khả thi, không cần test trên máy
 
-- [ ] Lặp lại bước 1 với biometric_type = Khuôn mặt.
-- [ ] **Quan sát quan trọng nhất**: máy có vào chế độ đăng ký khuôn mặt không, hay web trả lỗi
-      (`ZKErrorResponse`/lỗi khác)? Đây là rủi ro #2 đã ghi trong `zk_tcp_client.py` -- pyzk có
-      thể không hỗ trợ khuôn mặt qua giao thức TCP/SDK cổ điển này.
-  - Nếu KHÔNG hỗ trợ: quyết định cách xử lý (báo lỗi rõ ràng "chưa hỗ trợ" ngay tại
-    `trigger_enrollment()` thay vì để lỗi từ `pyzk` lộ ra khó hiểu) -- ghi quyết định vào
-    `docs/decisions.md`.
+**[CẬP NHẬT 2026-07-29]** Task 3 đã đọc trực tiếp mã nguồn `pyzk==0.9` và xác nhận thư viện này
+**không có bất kỳ API enroll khuôn mặt nào** (chỉ có `get_face_version()`/`get_face_fun_on()` --
+các hàm truy vấn phiên bản/trạng thái, không phải enroll). `start_biometric_enrollment()` giờ từ
+chối `biometric_type="face"` ngay tại tầng service (đồng bộ, trước khi chạm tới máy) với lỗi
+`BIOMETRIC_TYPE_NOT_SUPPORTED`. Không còn gì để test trên máy thật cho mục này -- chỉ cần xác nhận
+nhanh: chọn "Khuôn mặt" trên web → phải nhận lỗi rõ ràng ngay (400, không phải treo/500).
 
 ## 3. Test xoá nhân viên khỏi thiết bị
 
