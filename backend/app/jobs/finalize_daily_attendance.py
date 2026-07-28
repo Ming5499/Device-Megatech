@@ -17,7 +17,9 @@ VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 def _is_holiday_sync(db, query_date: date) -> bool:
     result = db.execute(
-        select(Holiday).where(Holiday.is_active == True, Holiday.date_from <= query_date, Holiday.date_to >= query_date)  # noqa: E712
+        select(Holiday)
+        .where(Holiday.is_active == True, Holiday.date_from <= query_date, Holiday.date_to >= query_date)  # noqa: E712
+        .limit(1)
     )
     return result.scalar_one_or_none() is not None
 
@@ -63,7 +65,7 @@ def finalize_daily_attendance(session_factory=None, today: date | None = None) -
 
         all_emp_ids = [e.id for e in employees]
         holiday_today = _is_holiday_sync(db, today)
-        holiday_yesterday = holiday_today if today == yesterday else _is_holiday_sync(db, yesterday)
+        holiday_yesterday = _is_holiday_sync(db, yesterday)
         on_leave_today = _employees_on_leave_sync(db, all_emp_ids, today)
         on_leave_yesterday = _employees_on_leave_sync(db, all_emp_ids, yesterday)
 

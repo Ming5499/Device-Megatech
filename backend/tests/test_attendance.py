@@ -1355,3 +1355,40 @@ async def test_daily_attendance_shows_holiday_instead_of_absent(client, db_sessi
 
     row = next(r for r in response.json()["data"] if r["employee"]["id"] == emp_id)
     assert row["status"] == "holiday"
+
+
+@pytest.mark.asyncio
+async def test_daily_attendance_holiday_wins_over_leave_on_same_date(client, db_session):
+    await _insert_company(db_session)
+    shift_id = await _insert_shift(db_session, working_days="{1,2,3,4,5,6,7}")
+    token, emp_id = await _login_as(client, db_session, "holiday-beats-leave@company.com", role="EMPLOYEE")
+    await db_session.execute(
+        text("UPDATE employees SET shift_id = :shift WHERE id = :id"), {"shift": shift_id, "id": emp_id}
+    )
+    await db_session.commit()
+
+    leave_type_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO leave_types (id, name, color, requires_allocation) VALUES (:id, 'Nghỉ ốm', '#DC2626', false)"),
+        {"id": leave_type_id},
+    )
+    target_date = date(2026, 9, 2)
+    await db_session.execute(
+        text(
+            "INSERT INTO leave_requests (employee_id, leave_type_id, date_from, date_to, days_count, status, created_by) "
+            "VALUES (:emp, :type, :d, :d, 1, 'approved', :emp)"
+        ),
+        {"emp": emp_id, "type": leave_type_id, "d": target_date},
+    )
+    await db_session.execute(
+        text("INSERT INTO holidays (name, date_from, date_to) VALUES ('Quốc khánh', :d, :d)"), {"d": target_date}
+    )
+    await db_session.commit()
+
+    response = await client.get(
+        f"/api/attendance/daily?date={target_date.isoformat()}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    row = next(r for r in response.json()["data"] if r["employee"]["id"] == emp_id)
+    assert row["status"] == "holiday"

@@ -364,3 +364,74 @@ async def test_dashboard_counts_pending_review_records(db_session):
     summary = await _compute_dashboard_summary(db_session, now=now)
 
     assert summary["stats"]["pending_review_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_dashboard_absent_excludes_employee_on_approved_leave(db_session):
+    from app.services import dashboard_service
+
+    now = datetime(2026, 8, 10, 9, 0, tzinfo=dashboard_service.VN_TZ)
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Nghi Phep KPI', '08:25', '23:59', 10, '{1,2,3,4,5,6,7}', false)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Nghi Phep KPI', 'leave-kpi@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    leave_type_id = str(uuid.uuid4())
+    await db_session.execute(
+        text("INSERT INTO leave_types (id, name, color, requires_allocation) VALUES (:id, 'Nghỉ ốm', '#DC2626', false)"),
+        {"id": leave_type_id},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO leave_requests (employee_id, leave_type_id, date_from, date_to, days_count, status, created_by) "
+            "VALUES (:emp, :type, :d, :d, 1, 'approved', :emp)"
+        ),
+        {"emp": emp_id, "type": leave_type_id, "d": now.date()},
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["absent"] == 0
+
+
+@pytest.mark.asyncio
+async def test_dashboard_absent_excludes_employee_on_holiday(db_session):
+    from app.services import dashboard_service
+
+    now = datetime(2026, 9, 2, 9, 0, tzinfo=dashboard_service.VN_TZ)
+    shift_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO shifts (id, name, start_time, end_time, tolerance_minutes, working_days, is_overnight) "
+            "VALUES (:id, 'Ca Ngay Le KPI', '08:25', '23:59', 10, '{1,2,3,4,5,6,7}', false)"
+        ),
+        {"id": shift_id},
+    )
+    emp_id = str(uuid.uuid4())
+    await db_session.execute(
+        text(
+            "INSERT INTO employees (id, full_name, email, password_hash, role, shift_id, allow_remote, is_active) "
+            "VALUES (:id, 'Ngay Le KPI', 'holiday-kpi@company.com', 'x', 'EMPLOYEE', :shift_id, false, true)"
+        ),
+        {"id": emp_id, "shift_id": shift_id},
+    )
+    await db_session.execute(
+        text("INSERT INTO holidays (name, date_from, date_to) VALUES ('Quốc khánh', :d, :d)"), {"d": now.date()}
+    )
+    await db_session.commit()
+
+    result = await dashboard_service._compute_dashboard_summary(db_session, now=now)
+
+    assert result["stats"]["absent"] == 0

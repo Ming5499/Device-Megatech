@@ -253,3 +253,66 @@ def test_finalize_skips_absent_record_on_approved_leave(sync_session_factory):
     ).scalar()
     assert count == 0
     db.close()
+
+
+def test_finalize_skips_absent_record_on_holiday_for_overnight_shift_yesterday(sync_session_factory):
+    # Mon-Fri working days so the first run's "yesterday" (Sunday) is a legitimate day off,
+    # keeping this test isolated to the thing it actually verifies: the holiday carve-out
+    # applied against the overnight shift's *start* day (yesterday relative to the run that
+    # finalizes it), not against the run day itself. Mirrors the Mon-Fri rationale already
+    # used by test_finalizes_overnight_shift_employee_the_next_day above.
+    shift_id = _insert_shift(sync_session_factory, working_days="{1,2,3,4,5}", is_overnight=True)
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize-overnight-holiday@test.com")
+
+    shift_start_day = date(2026, 7, 20)  # Monday -- the day the overnight shift starts
+    db = sync_session_factory()
+    db.execute(
+        text("INSERT INTO holidays (name, date_from, date_to) VALUES ('Quốc khánh', :d, :d)"), {"d": shift_start_day}
+    )
+    db.commit()
+    db.close()
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 19))  # Sunday: no-op (day off)
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 21))  # Tuesday: finalizes Monday
+
+    db = sync_session_factory()
+    count = db.execute(
+        text("SELECT COUNT(*) FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).scalar()
+    assert count == 0
+    db.close()
+
+
+def test_finalize_skips_absent_record_on_approved_leave_for_overnight_shift_yesterday(sync_session_factory):
+    # Same Mon-Fri rationale as the holiday counterpart above -- isolates the test to the
+    # on_leave_yesterday branch (the leave covers the overnight shift's *start* day, not the
+    # run day), which the earlier same-day leave test never exercises for overnight shifts.
+    shift_id = _insert_shift(sync_session_factory, working_days="{1,2,3,4,5}", is_overnight=True)
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize-overnight-leave@test.com")
+
+    shift_start_day = date(2026, 7, 20)  # Monday -- the day the overnight shift starts
+    leave_type_id = uuid.uuid4()
+    db = sync_session_factory()
+    db.execute(
+        text("INSERT INTO leave_types (id, name, color, requires_allocation) VALUES (:id, 'Nghỉ ốm', '#DC2626', false)"),
+        {"id": leave_type_id},
+    )
+    db.execute(
+        text(
+            "INSERT INTO leave_requests (employee_id, leave_type_id, date_from, date_to, days_count, status, created_by) "
+            "VALUES (:emp, :type, :d, :d, 1, 'approved', :emp)"
+        ),
+        {"emp": emp_id, "type": leave_type_id, "d": shift_start_day},
+    )
+    db.commit()
+    db.close()
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 19))  # Sunday: no-op (day off)
+    finalize_daily_attendance(session_factory=sync_session_factory, today=date(2026, 7, 21))  # Tuesday: finalizes Monday
+
+    db = sync_session_factory()
+    count = db.execute(
+        text("SELECT COUNT(*) FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).scalar()
+    assert count == 0
+    db.close()
