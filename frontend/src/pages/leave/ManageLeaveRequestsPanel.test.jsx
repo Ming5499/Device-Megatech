@@ -42,4 +42,25 @@ describe('ManageLeaveRequestsPanel', () => {
     await screen.findByText('Hoàng Văn Em');
     expect(getLeaveRequests).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
   });
+
+  it('calls reviewLeaveRequest when Từ chối is clicked', async () => {
+    reviewLeaveRequest.mockResolvedValue({ id: 'r1', status: 'rejected' });
+    render(<ManageLeaveRequestsPanel />);
+    await screen.findByText('Hoàng Văn Em');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
+
+    await waitFor(() => expect(reviewLeaveRequest).toHaveBeenCalledWith('r1', 'rejected'));
+  });
+
+  it('hides Xác thực/Từ chối actions for already-reviewed rows', async () => {
+    getLeaveRequests.mockResolvedValue([
+      { id: 'r2', employee: { id: 'e2', full_name: 'Nguyễn Thị Hai' }, department: 'IT', leave_type: { id: 't1', name: 'Nghỉ ốm' }, date_from: '2026-07-28', date_to: '2026-07-29', status: 'approved' },
+    ]);
+    render(<ManageLeaveRequestsPanel />);
+    await screen.findByText('Nguyễn Thị Hai');
+
+    expect(screen.queryByRole('button', { name: 'Xác thực' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Từ chối' })).not.toBeInTheDocument();
+  });
 });
