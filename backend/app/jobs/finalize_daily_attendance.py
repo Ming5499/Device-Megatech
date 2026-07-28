@@ -8,9 +8,32 @@ from sqlalchemy.exc import IntegrityError
 from app.db.sync_session import SyncSessionLocal
 from app.models.attendance_record import AttendanceRecord
 from app.models.employee import Employee
+from app.models.holiday import Holiday
+from app.models.leave_request import LeaveRequest
 from app.models.shift import Shift
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def _is_holiday_sync(db, query_date: date) -> bool:
+    result = db.execute(
+        select(Holiday).where(Holiday.is_active == True, Holiday.date_from <= query_date, Holiday.date_to >= query_date)  # noqa: E712
+    )
+    return result.scalar_one_or_none() is not None
+
+
+def _employees_on_leave_sync(db, employee_ids: list, query_date: date) -> set:
+    if not employee_ids:
+        return set()
+    result = db.execute(
+        select(LeaveRequest.employee_id).where(
+            LeaveRequest.employee_id.in_(employee_ids),
+            LeaveRequest.status == "approved",
+            LeaveRequest.date_from <= query_date,
+            LeaveRequest.date_to >= query_date,
+        )
+    )
+    return {row[0] for row in result.all()}
 
 
 def finalize_daily_attendance(session_factory=None, today: date | None = None) -> None:
@@ -38,6 +61,12 @@ def finalize_daily_attendance(session_factory=None, today: date | None = None) -
             ).all()
         }
 
+        all_emp_ids = [e.id for e in employees]
+        holiday_today = _is_holiday_sync(db, today)
+        holiday_yesterday = holiday_today if today == yesterday else _is_holiday_sync(db, yesterday)
+        on_leave_today = _employees_on_leave_sync(db, all_emp_ids, today)
+        on_leave_yesterday = _employees_on_leave_sync(db, all_emp_ids, yesterday)
+
         now = datetime.now(timezone.utc)
         for emp in employees:
             shift = shift_by_id.get(emp.shift_id)
@@ -52,6 +81,10 @@ def finalize_daily_attendance(session_factory=None, today: date | None = None) -
                 continue
             if (emp.id, target_date) in existing_pairs:
                 continue  # a record exists — incomplete stays incomplete via calculate_status, nothing to update
+            is_holiday_target = holiday_yesterday if shift.is_overnight else holiday_today
+            on_leave_target = on_leave_yesterday if shift.is_overnight else on_leave_today
+            if is_holiday_target or emp.id in on_leave_target:
+                continue  # ngày lễ hoặc đã nghỉ phép được duyệt -- không tạo bản ghi Vắng
             try:
                 with db.begin_nested():
                     db.add(

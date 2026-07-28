@@ -20,6 +20,8 @@ from app.models.employee import Employee
 from app.models.office import Office
 from app.models.shift import Shift
 from app.services import upload_service
+from app.services.holiday_service import is_holiday
+from app.services.leave_request_service import get_employees_on_leave
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -61,6 +63,9 @@ async def _attendance_rows_for_date(
     employees = (await db.execute(emp_stmt)).scalars().all()
     if not employees:
         return []
+
+    on_leave_emp_ids = await get_employees_on_leave(db, [e.id for e in employees], query_date)
+    is_holiday_today = await is_holiday(db, query_date)
 
     dept_ids = {e.department_id for e in employees if e.department_id is not None}
     departments = (
@@ -124,6 +129,12 @@ async def _attendance_rows_for_date(
             shift = shift_by_id.get(emp.shift_id)
             if shift is None or isoweekday not in shift.working_days:
                 continue
+            if is_holiday_today:
+                synthesized_status = "holiday"
+            elif emp.id in on_leave_emp_ids:
+                synthesized_status = "on_leave"
+            else:
+                synthesized_status = "absent"
             rows.append(
                 {
                     "id": None,
@@ -132,7 +143,7 @@ async def _attendance_rows_for_date(
                     "date": query_date.isoformat(),
                     "check_in_time": None,
                     "check_out_time": None,
-                    "status": "absent",
+                    "status": synthesized_status,
                     "type": None,
                     "review_status": None,
                 }

@@ -10,6 +10,8 @@ from app.models.attendance_record import AttendanceRecord
 from app.models.department import Department
 from app.models.employee import Employee
 from app.models.shift import Shift
+from app.services.holiday_service import is_holiday
+from app.services.leave_request_service import get_employees_on_leave
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 CACHE_KEY = "dashboard:summary"
@@ -51,6 +53,7 @@ async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = No
     late = sum(1 for r in records if r.type != "remote" and r.status == "late")
     remote = sum(1 for r in records if r.type == "remote")
     pending_review_count = sum(1 for r in records if r.review_status == "pending")
+    is_holiday_today = await is_holiday(db, today)
 
     employees_with_shift = (
         await db.execute(
@@ -60,6 +63,7 @@ async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = No
     shift_ids = {e.shift_id for e in employees_with_shift}
     shifts = (await db.execute(select(Shift).where(Shift.id.in_(shift_ids)))).scalars().all() if shift_ids else []
     shift_by_id = {s.id: s for s in shifts}
+    on_leave_today = await get_employees_on_leave(db, [e.id for e in employees_with_shift], today) if not is_holiday_today else set()
 
     record_emp_ids = {r.employee_id for r in records}
     absent_record_emp_ids = {r.employee_id for r in records if r.status == "absent"}
@@ -69,6 +73,8 @@ async def _compute_dashboard_summary(db: AsyncSession, now: datetime | None = No
         if e.shift_id in shift_by_id
         and isoweekday in shift_by_id[e.shift_id].working_days
         and (e.id not in record_emp_ids or e.id in absent_record_emp_ids)
+        and not is_holiday_today
+        and e.id not in on_leave_today
     )
 
     checked_in_today_emp_ids = {r.employee_id for r in records if r.check_in_time is not None}

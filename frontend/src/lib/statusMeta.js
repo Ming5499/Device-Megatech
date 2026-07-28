@@ -4,4 +4,6 @@ export const STATUS_META = {
   absent: { code: 'V', label: 'Vắng', tone: 'danger', className: 'bg-danger-tint text-danger' },
   incomplete: { code: '!', label: 'Chưa hoàn tất', tone: 'neutral', className: 'bg-surface-sunken text-ink-600' },
   manual: { code: 'T', label: 'Chấm tay', tone: 'info', className: 'bg-info-tint text-info' },
+  on_leave: { code: 'N', label: 'Nghỉ phép', tone: 'info', className: 'bg-info-tint text-info' },
+  holiday: { code: 'L', label: 'Ngày lễ', tone: 'neutral', className: 'bg-surface-sunken text-ink-600' },
 };

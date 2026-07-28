@@ -200,3 +200,56 @@ def test_overnight_shift_leaves_existing_record_alone(sync_session_factory):
     ).scalar()
     assert count == 1
     db.close()
+
+
+def test_finalize_skips_absent_record_on_holiday(sync_session_factory):
+    shift_id = _insert_shift(sync_session_factory, working_days="{1,2,3,4,5,6,7}")
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize-holiday@test.com")
+
+    today = date(2026, 9, 2)
+    db = sync_session_factory()
+    db.execute(
+        text("INSERT INTO holidays (name, date_from, date_to) VALUES ('Quốc khánh', :d, :d)"), {"d": today}
+    )
+    db.commit()
+    db.close()
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=today)
+
+    db = sync_session_factory()
+    count = db.execute(
+        text("SELECT COUNT(*) FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).scalar()
+    assert count == 0
+    db.close()
+
+
+def test_finalize_skips_absent_record_on_approved_leave(sync_session_factory):
+    shift_id = _insert_shift(sync_session_factory, working_days="{1,2,3,4,5,6,7}")
+    emp_id = _insert_employee(sync_session_factory, shift_id, "finalize-leave@test.com")
+
+    leave_type_id = uuid.uuid4()
+    today = date(2026, 8, 10)
+    db = sync_session_factory()
+    db.execute(
+        text("INSERT INTO leave_types (id, name, color, requires_allocation) VALUES (:id, 'Nghỉ ốm', '#DC2626', false)"),
+        {"id": leave_type_id},
+    )
+    db.execute(
+        text(
+            "INSERT INTO leave_requests (employee_id, leave_type_id, date_from, date_to, days_count, status, created_by) "
+            "VALUES (:emp, :type, :d, :d, 1, 'approved', :emp)"
+        ),
+        {"emp": emp_id, "type": leave_type_id, "d": today},
+    )
+    db.commit()
+    db.close()
+
+    finalize_daily_attendance(session_factory=sync_session_factory, today=today)
+
+    db = sync_session_factory()
+    count = db.execute(
+        text("SELECT COUNT(*) FROM attendance_records WHERE employee_id = :id"), {"id": emp_id}
+    ).scalar()
+    assert count == 0
+    db.close()
