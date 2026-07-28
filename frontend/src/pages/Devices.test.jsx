@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/authStore';
 vi.mock('../api/devices', () => ({
   getDevices: vi.fn(),
   createDevice: vi.fn(),
+  updateDevice: vi.fn(),
   pingDevice: vi.fn(),
   syncDeviceTime: vi.fn(),
   syncDeviceUsers: vi.fn(),

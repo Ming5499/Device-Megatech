@@ -10,6 +10,11 @@ export async function createDevice(payload) {
   return data.data;
 }
 
+export async function updateDevice(id, payload) {
+  const { data } = await api.patch(`/api/devices/${id}`, payload);
+  return data.data;
+}
+
 export async function pingDevice(id) {
   const { data } = await api.post(`/api/devices/${id}/ping`);
   return data.data;

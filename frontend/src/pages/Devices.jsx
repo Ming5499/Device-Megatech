@@ -10,28 +10,55 @@ import Table from '../components/data-display/Table';
 import DeviceStatusDot from '../components/data-display/DeviceStatusDot';
 import { useDevices } from '../hooks/useDevices';
 import { useOffices } from '../hooks/useOffices';
-import { createDevice, pingDevice, syncDeviceTime, syncDeviceUsers, getDeviceEvents, createKioskToken } from '../api/devices';
+import { createDevice, updateDevice, pingDevice, syncDeviceTime, syncDeviceUsers, getDeviceEvents, createKioskToken } from '../api/devices';
 import { useAuthStore } from '../store/authStore';
 import { formatTime } from '../lib/time';
 
-const EMPTY_DEVICE = { name: '', serial_number: '', office_id: '', ip_address: '', port: 4370 };
+const EMPTY_DEVICE = { name: '', serial_number: '', office_id: '', ip_address: '', port: 4370, comm_key: 0 };
 
 function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMessage }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_DEVICE);
+  const [editingId, setEditingId] = useState(null);
   const [saveError, setSaveError] = useState('');
   const [kioskResult, setKioskResult] = useState(null);
 
   async function submit() {
     setSaveError('');
     try {
-      await createDevice(form);
+      if (editingId) {
+        await updateDevice(editingId, form);
+      } else {
+        await createDevice(form);
+      }
       setOpen(false);
+      setEditingId(null);
       setForm(EMPTY_DEVICE);
       refetch();
     } catch (err) {
-      setSaveError(err.response?.data?.error?.message || 'Không thêm được thiết bị');
+      setSaveError(err.response?.data?.error?.message || 'Không lưu được thiết bị');
     }
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setForm(EMPTY_DEVICE);
+    setSaveError('');
+    setOpen(true);
+  }
+
+  function openEdit(device) {
+    setEditingId(device.id);
+    setForm({
+      name: device.name,
+      serial_number: device.serial_number,
+      office_id: device.office?.id || '',
+      ip_address: device.ip_address || '',
+      port: device.port,
+      comm_key: device.comm_key,
+    });
+    setSaveError('');
+    setOpen(true);
   }
 
   async function handlePing(id) {
@@ -73,7 +100,7 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
   return (
     <div>
       <div className="flex justify-end mb-3.5">
-        {currentRole === 'DIRECTOR' && <Button variant="primary" onClick={() => setOpen(true)}>+ Thêm thiết bị</Button>}
+        {currentRole === 'DIRECTOR' && <Button variant="primary" onClick={openCreate}>+ Thêm thiết bị</Button>}
       </div>
       <Table
         rowKey="id"
@@ -88,6 +115,9 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
             label: 'Thao tác',
             render: (d) => (
               <div className="flex gap-1.5">
+                {currentRole === 'DIRECTOR' && (
+                  <button type="button" onClick={() => openEdit(d)} className="px-2.5 py-1.5 bg-primary-tint text-primary rounded-md text-xs font-semibold">Sửa</button>
+                )}
                 <button type="button" onClick={() => handlePing(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Ping</button>
                 <button type="button" onClick={() => handleSyncTime(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Sync giờ</button>
                 <button type="button" onClick={() => handleSyncUsers(d.id)} className="px-2.5 py-1.5 bg-surface-sunken text-ink-600 rounded-md text-xs font-semibold">Sync NV</button>
@@ -102,21 +132,22 @@ function DeviceListPanel({ devices, offices, refetch, currentRole, setActionMess
       />
       <Modal
         open={open}
-        title="Thêm thiết bị"
-        onClose={() => setOpen(false)}
+        title={editingId ? 'Sửa thiết bị' : 'Thêm thiết bị'}
+        onClose={() => { setOpen(false); setEditingId(null); }}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>Huỷ</Button>
+            <Button variant="secondary" onClick={() => { setOpen(false); setEditingId(null); }}>Huỷ</Button>
             <Button variant="primary" onClick={submit}>Lưu</Button>
           </>
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <Input label="Tên thiết bị" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <Input label="Serial number" value={form.serial_number} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} />
+          <Input label="Serial number" value={form.serial_number} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} disabled={!!editingId} />
           <Select label="Cơ sở" value={form.office_id} onChange={(e) => setForm({ ...form, office_id: e.target.value })} options={[{ value: '', label: '—' }, ...offices.map((o) => ({ value: o.id, label: o.name }))]} />
           <Input label="Địa chỉ IP" value={form.ip_address} onChange={(e) => setForm({ ...form, ip_address: e.target.value })} />
           <Input label="Port" type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} />
+          <Input label="Mã số kết nối" type="number" value={form.comm_key} onChange={(e) => setForm({ ...form, comm_key: Number(e.target.value) })} />
         </div>
         {saveError && <div className="text-[13px] text-danger mt-3">{saveError}</div>}
       </Modal>
