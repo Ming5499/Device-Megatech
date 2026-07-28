@@ -15,6 +15,7 @@ from app.api.devices import router as devices_router
 from app.api.employees import router as employees_router
 from app.api.errors import AppError
 from app.api.kiosk import router as kiosk_router
+from app.api.leave_types import router as leave_types_router
 from app.api.offices import router as offices_router
 from app.api.reports import router as reports_router
 from app.api.settings import router as settings_router
@@ -41,6 +42,7 @@ app.include_router(employees_router)
 app.include_router(departments_router)
 app.include_router(offices_router)
 app.include_router(checkin_locations_router)
+app.include_router(leave_types_router)
 app.include_router(shifts_router)
 app.include_router(devices_router)
 app.include_router(webhook_router)
