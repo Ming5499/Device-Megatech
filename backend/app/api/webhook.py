@@ -1,4 +1,4 @@
-import logging
+import re
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -19,7 +19,9 @@ from app.models.employee import Employee
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 router = APIRouter(tags=["webhook"])
-logger = logging.getLogger(__name__)
+
+_PIN_RE = re.compile(r"Pin=(\S+)")
+_TYPE_RE = re.compile(r"Type=(\d+)")
 
 
 async def _get_device_by_serial(db: AsyncSession, sn: str) -> Device | None:
@@ -28,23 +30,47 @@ async def _get_device_by_serial(db: AsyncSession, sn: str) -> Device | None:
 
 
 async def _handle_biometric_enrollment_push(db: AsyncSession, device: Device, table: str, body: str) -> PlainTextResponse:
-    """Máy đẩy về khi 1 NV hoàn tất đăng ký vân tay/khuôn mặt tại máy.
+    """Máy đẩy về khi 1 NV hoàn tất đăng ký vân tay tại máy.
 
-    Định dạng dòng chưa verify trên phần cứng thật (xem docs/decisions.md) --
-    chỉ tin cậy field đầu tiên (PIN) để giảm rủi ro parse sai nếu định dạng
-    thực tế khác quy ước tài liệu đã tham khảo. Không lưu phần dữ liệu
-    template còn lại trong dòng.
+    table=BIODATA đã XÁC NHẬN trên máy SenseFace 4A thật (2026-07-29, xem
+    docs/decisions.md) -- mỗi dòng dạng:
+        BIODATA Pin=<pin>\tNo=..\tIndex=..\tValid=<0|1>\tDuress=..\tType=<n>\t
+        MajorVer=..\tMinorVer=..\tFormat=..\tTmp=<template, base64>
+    PIN nằm trong field "Pin=" (không phải field đầu dòng trần như DEV-09 gốc
+    giả định cho table=FP/FACE, chưa từng thấy trên máy thật) -- lấy qua regex
+    thay vì split("\t")[0]. Chỉ set *_enrolled_at khi Valid=1 (máy tự đánh dấu
+    template lỗi/không hợp lệ qua Valid=0, bỏ qua). Type=1 xác nhận là VÂN TAY
+    (mẫu thật duy nhất có được) -- giá trị Type cho khuôn mặt CHƯA CÓ dữ liệu
+    thật để xác nhận (hệ thống hiện không kích hoạt được enroll khuôn mặt qua
+    web, xem zk_tcp_client.py), nên mọi Type khác 1 đều bị bỏ qua thay vì đoán
+    field face_enrolled_at. Không lưu phần "Tmp=" (template thật) vào DB -- máy
+    chấm công là nơi lưu trữ/đối chiếu duy nhất.
+
+    table=FP/FACE (giả định cũ của DEV-09, chưa từng thấy xuất hiện thật) vẫn
+    giữ lại làm fallback vô hại, phòng khi model/firmware khác dùng tên bảng đó.
     """
-    field = "fingerprint_enrolled_at" if table == "FP" else "face_enrolled_at"
     now = datetime.now(timezone.utc)
     updated = 0
     for line in body.strip().split("\n"):
         line = line.strip()
         if not line:
             continue
-        pin = line.split("\t")[0].strip()
-        if not pin:
-            continue
+
+        if table == "BIODATA":
+            pin_match = _PIN_RE.search(line)
+            if pin_match is None or "Valid=1" not in line:
+                continue
+            pin = pin_match.group(1)
+            type_match = _TYPE_RE.search(line)
+            if type_match is None or type_match.group(1) != "1":
+                continue
+            field = "fingerprint_enrolled_at"
+        else:
+            pin = line.split("\t")[0].strip()
+            if not pin:
+                continue
+            field = "fingerprint_enrolled_at" if table == "FP" else "face_enrolled_at"
+
         result = await db.execute(
             select(Employee).where(Employee.device_user_id == pin, Employee.is_active == True)  # noqa: E712
         )
@@ -101,21 +127,7 @@ async def receive_attlog(
 
     body = (await request.body()).decode("utf-8", errors="replace")
 
-    # TEMP DIAGNOSTIC (2026-07-29): real SenseFace 4A pushed table=BIODATA after an
-    # enroll attempt, not "FP"/"FACE" as DEV-09 originally assumed -- log a bounded
-    # PREFIX only (not the full body) so the field/delimiter structure can be
-    # confirmed without persisting a full biometric template in plaintext logs
-    # (BIODATA's payload is expected to contain the actual fingerprint template).
-    # Remove this once table=BIODATA is properly handled. See docs/decisions.md.
-    if table not in ("ATTLOG", "FP", "FACE"):
-        # .warning (not .info): root logger defaults to WARNING, no logging.basicConfig
-        # anywhere in this app -- .info would silently never appear in `docker logs`.
-        logger.warning(
-            "Unrecognized table=%s pushed by SN=%s, Stamp=%s, body_length=%d, prefix: %r",
-            table, SN, Stamp, len(body), body[:120],
-        )
-
-    if table in ("FP", "FACE"):
+    if table in ("FP", "FACE", "BIODATA"):
         return await _handle_biometric_enrollment_push(db, device, table, body)
 
     lines = body.strip().split("\n")

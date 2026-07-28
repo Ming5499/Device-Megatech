@@ -138,6 +138,63 @@ async def test_face_push_sets_face_enrolled_at(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_biodata_push_sets_fingerprint_enrolled_at_when_valid(client, db_session):
+    # Exact format captured from a real SenseFace 4A (2026-07-29, see docs/decisions.md) --
+    # PIN lives in a "Pin=" field, not the bare first tab-separated token like FP/FACE.
+    await _insert_device(db_session, serial="BIODEV001")
+    emp_id = await _insert_employee(db_session, "007")
+
+    body = (
+        b"BIODATA Pin=007\tNo=0\tIndex=0\tValid=1\tDuress=0\tType=1\t"
+        b"MajorVer=13\tMinorVer=0\tFormat=0\tTmp=apUBEBgEWCsBAA0AAX6eAAgJCgu3cis\n"
+    )
+    response = await client.post("/iclock/cdata", params={"SN": "BIODEV001", "table": "BIODATA"}, content=body)
+
+    assert response.status_code == 200
+    assert response.text.strip() == "OK: 1"
+    result = await db_session.execute(
+        text("SELECT fingerprint_enrolled_at, face_enrolled_at FROM employees WHERE id = :id"), {"id": emp_id}
+    )
+    row = result.one()
+    assert row.fingerprint_enrolled_at is not None
+    assert row.face_enrolled_at is None
+
+
+@pytest.mark.asyncio
+async def test_biodata_push_ignores_invalid_template(client, db_session):
+    await _insert_device(db_session, serial="BIODEV002")
+    emp_id = await _insert_employee(db_session, "008")
+
+    body = b"BIODATA Pin=008\tNo=0\tIndex=0\tValid=0\tDuress=0\tType=1\tMajorVer=13\tMinorVer=0\tFormat=0\tTmp=X\n"
+    response = await client.post("/iclock/cdata", params={"SN": "BIODEV002", "table": "BIODATA"}, content=body)
+
+    assert response.text.strip() == "OK: 0"
+    result = await db_session.execute(
+        text("SELECT fingerprint_enrolled_at FROM employees WHERE id = :id"), {"id": emp_id}
+    )
+    assert result.one().fingerprint_enrolled_at is None
+
+
+@pytest.mark.asyncio
+async def test_biodata_push_ignores_unconfirmed_biometric_type(client, db_session):
+    # Type=1 is the only value confirmed against real hardware (fingerprint) --
+    # any other Type is skipped rather than guessed to map to face_enrolled_at.
+    await _insert_device(db_session, serial="BIODEV003")
+    emp_id = await _insert_employee(db_session, "009")
+
+    body = b"BIODATA Pin=009\tNo=0\tIndex=0\tValid=1\tDuress=0\tType=2\tMajorVer=13\tMinorVer=0\tFormat=0\tTmp=X\n"
+    response = await client.post("/iclock/cdata", params={"SN": "BIODEV003", "table": "BIODATA"}, content=body)
+
+    assert response.text.strip() == "OK: 0"
+    result = await db_session.execute(
+        text("SELECT fingerprint_enrolled_at, face_enrolled_at FROM employees WHERE id = :id"), {"id": emp_id}
+    )
+    row = result.one()
+    assert row.fingerprint_enrolled_at is None
+    assert row.face_enrolled_at is None
+
+
+@pytest.mark.asyncio
 async def test_fp_push_ignores_unknown_pin(client, db_session):
     await _insert_device(db_session, serial="FPDEV002")
 
