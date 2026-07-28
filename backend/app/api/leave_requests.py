@@ -41,6 +41,16 @@ async def create_leave_request(
     return success_response({"id": str(request.id), "status": request.status, "days_count": float(request.days_count)})
 
 
+@router.get("/overview")
+async def get_overview(
+    year: int = Query(...),
+    current: dict = Depends(require_role("DIRECTOR", "HR")),
+    db: AsyncSession = Depends(get_db),
+):
+    days = await leave_request_service.get_yearly_overview(db, year)
+    return success_response(days)
+
+
 @router.patch("/{request_id}/review")
 async def review_leave_request(
     request_id: str,

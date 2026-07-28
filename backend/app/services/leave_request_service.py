@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -177,3 +177,22 @@ async def get_employees_on_leave(db: AsyncSession, employee_ids: list, query_dat
         )
     )
     return {row[0] for row in result.all()}
+
+
+async def get_yearly_overview(db: AsyncSession, year: int) -> list[dict]:
+    year_start = date(year, 1, 1)
+    year_end = date(year, 12, 31)
+    requests = (
+        await db.execute(
+            select(LeaveRequest).where(LeaveRequest.date_from <= year_end, LeaveRequest.date_to >= year_start)
+        )
+    ).scalars().all()
+
+    days = []
+    for r in requests:
+        d = max(r.date_from, year_start)
+        end = min(r.date_to, year_end)
+        while d <= end:
+            days.append({"date": d.isoformat(), "status": r.status})
+            d += timedelta(days=1)
+    return days

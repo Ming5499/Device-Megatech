@@ -264,3 +264,31 @@ async def test_employee_cannot_review(client, db_session):
     )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_yearly_overview_expands_multi_day_request(client, db_session):
+    from app.services.leave_request_service import get_yearly_overview
+
+    token, emp_id = await _login_as(client, db_session, "emp10@company.com")
+    type_id = await _insert_leave_type(db_session, requires_allocation=False)
+    await client.post(
+        "/api/leave-requests",
+        json={"leave_type_id": type_id, "date_from": "2026-07-06", "date_to": "2026-07-08"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    days = await get_yearly_overview(db_session, 2026)
+
+    covered = {d["date"] for d in days}
+    assert {"2026-07-06", "2026-07-07", "2026-07-08"} <= covered
+    assert all(d["status"] == "pending" for d in days if d["date"] in covered)
+
+
+@pytest.mark.asyncio
+async def test_overview_route_requires_hr_role(client, db_session):
+    token, _ = await _login_as(client, db_session, "emp11@company.com")
+
+    response = await client.get("/api/leave-requests/overview?year=2026", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 403
