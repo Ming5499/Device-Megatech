@@ -36,7 +36,8 @@ async def list_devices(db: AsyncSession, is_active: bool = True) -> list[Device]
 
 
 async def create_device(
-    db: AsyncSession, name: str, serial_number: str, office_id: str | None, ip_address: str | None, port: int
+    db: AsyncSession, name: str, serial_number: str, office_id: str | None, ip_address: str | None,
+    port: int, comm_key: int = 0,
 ) -> Device:
     if office_id is not None:
         office = await db.get(Office, office_id)
@@ -51,6 +52,7 @@ async def create_device(
         office_id=office_id,
         ip_address=ip_address,
         port=port,
+        comm_key=comm_key,
         last_attlog_stamp=0,
         is_active=True,
         created_at=datetime.now(timezone.utc),
@@ -64,6 +66,21 @@ async def create_device(
         if "uq_devices_serial" in str(exc.orig):
             raise AppError(409, "SERIAL_EXISTS", "Serial number đã tồn tại")
         raise
+    await db.refresh(device)
+    return device
+
+
+async def update_device(db: AsyncSession, device_id: str, **fields) -> Device:
+    device = await get_device_or_404(db, device_id)
+    if "office_id" in fields and fields["office_id"] is not None:
+        office = await db.get(Office, fields["office_id"])
+        if office is None:
+            raise AppError(404, "OFFICE_NOT_FOUND", "Không tìm thấy cơ sở")
+    for key, value in fields.items():
+        if value is not None:
+            setattr(device, key, value)
+    device.updated_at = datetime.now(timezone.utc)
+    await db.commit()
     await db.refresh(device)
     return device
 
@@ -93,6 +110,7 @@ async def to_device_out(db: AsyncSession, device: Device) -> dict:
         "serial_number": device.serial_number,
         "ip_address": str(device.ip_address) if device.ip_address else None,
         "port": device.port,
+        "comm_key": device.comm_key,
         "office": office,
         "last_online_at": device.last_online_at.isoformat() if device.last_online_at else None,
         "status": _compute_status(device),

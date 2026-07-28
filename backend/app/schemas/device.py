@@ -18,30 +18,48 @@ def _is_device_address(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> boo
     return True
 
 
+def _validate_ip_address(value: str | None) -> str | None:
+    if value is None:
+        return value
+    try:
+        ip = ipaddress.ip_address(value)
+    except ValueError:
+        raise ValueError("ip_address không hợp lệ")
+    # Real ZKTeco devices sit on a private LAN (10/8, 172.16/12, 192.168/16) — that's
+    # the expected, required case for this on-premise product, so it stays allowed.
+    # Loopback/link-local/multicast/unspecified/this-network can never be a real
+    # device and would let ping_device() probe the server's own local services
+    # (SSRF-adjacent).
+    if not _is_device_address(ip):
+        raise ValueError("ip_address không được là loopback/link-local/multicast")
+    return value
+
+
 class DeviceCreate(BaseModel):
     name: str
     serial_number: str
     office_id: str | None = None
     ip_address: str | None = None
     port: int = Field(default=4370, ge=1, le=65535)
+    comm_key: int = Field(default=0, ge=0, le=999999)
 
     @field_validator("ip_address")
     @classmethod
     def reject_non_device_addresses(cls, value: str | None) -> str | None:
-        if value is None:
-            return value
-        try:
-            ip = ipaddress.ip_address(value)
-        except ValueError:
-            raise ValueError("ip_address không hợp lệ")
-        # Real ZKTeco devices sit on a private LAN (10/8, 172.16/12, 192.168/16) — that's
-        # the expected, required case for this on-premise product, so it stays allowed.
-        # Loopback/link-local/multicast/unspecified/this-network can never be a real
-        # device and would let ping_device() probe the server's own local services
-        # (SSRF-adjacent).
-        if not _is_device_address(ip):
-            raise ValueError("ip_address không được là loopback/link-local/multicast")
-        return value
+        return _validate_ip_address(value)
+
+
+class DeviceUpdate(BaseModel):
+    name: str | None = None
+    office_id: str | None = None
+    ip_address: str | None = None
+    port: int | None = Field(default=None, ge=1, le=65535)
+    comm_key: int | None = Field(default=None, ge=0, le=999999)
+
+    @field_validator("ip_address")
+    @classmethod
+    def reject_non_device_addresses(cls, value: str | None) -> str | None:
+        return _validate_ip_address(value)
 
 
 class DeviceOut(BaseModel):
@@ -50,6 +68,7 @@ class DeviceOut(BaseModel):
     serial_number: str
     ip_address: str | None
     port: int
+    comm_key: int
     office: RefOut | None
     last_online_at: str | None
     status: str

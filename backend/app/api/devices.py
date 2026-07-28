@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_role
 from app.db.deps import get_db
 from app.schemas.common import success_response
-from app.schemas.device import DeviceCreate
+from app.schemas.device import DeviceCreate, DeviceUpdate
 from app.services import device_service
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -29,7 +29,8 @@ async def create_device(
     db: AsyncSession = Depends(get_db),
 ):
     device = await device_service.create_device(
-        db, payload.name, payload.serial_number, payload.office_id, payload.ip_address, payload.port
+        db, payload.name, payload.serial_number, payload.office_id, payload.ip_address, payload.port,
+        payload.comm_key,
     )
     return success_response(
         {
@@ -38,6 +39,17 @@ async def create_device(
             "setup_instructions": f"Cấu hình ADMS: Server=<domain>, Port=80, Token={device.device_token}",
         }
     )
+
+
+@router.patch("/{device_id}")
+async def update_device(
+    device_id: str,
+    payload: DeviceUpdate,
+    current: dict = Depends(require_role("DIRECTOR")),
+    db: AsyncSession = Depends(get_db),
+):
+    device = await device_service.update_device(db, device_id, **payload.model_dump(exclude_unset=True))
+    return success_response(await device_service.to_device_out(db, device))
 
 
 @router.post("/{device_id}/ping")

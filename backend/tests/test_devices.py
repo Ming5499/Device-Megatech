@@ -337,3 +337,47 @@ async def test_device_events_per_page_over_limit_returns_422(client, db_session)
     )
 
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_update_device_changes_fields(client, db_session):
+    token = await _login_as(client, db_session, "director-patch1@company.com")
+    create_resp = await client.post(
+        "/api/devices",
+        json={"name": "ZKT-Old", "serial_number": "PATCH001", "ip_address": "192.168.1.50", "port": 4370},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    response = await client.patch(
+        f"/api/devices/{device_id}",
+        json={"name": "ZKT-New", "ip_address": "192.168.1.99", "comm_key": 123456},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+
+    list_resp = await client.get("/api/devices", headers={"Authorization": f"Bearer {token}"})
+    device = next(d for d in list_resp.json()["data"] if d["id"] == device_id)
+    assert device["name"] == "ZKT-New"
+    assert device["ip_address"] == "192.168.1.99"
+    assert device["comm_key"] == 123456
+    assert device["port"] == 4370  # không gửi lên -- giữ nguyên
+
+
+@pytest.mark.asyncio
+async def test_update_device_rejects_hr(client, db_session):
+    director_token = await _login_as(client, db_session, "director-patch2@company.com")
+    create_resp = await client.post(
+        "/api/devices",
+        json={"name": "ZKT-Guard", "serial_number": "PATCH002", "port": 4370},
+        headers={"Authorization": f"Bearer {director_token}"},
+    )
+    device_id = create_resp.json()["data"]["id"]
+
+    hr_token = await _login_as(client, db_session, "hr-patch2@company.com", role="HR")
+    response = await client.patch(
+        f"/api/devices/{device_id}",
+        json={"name": "Hacked"},
+        headers={"Authorization": f"Bearer {hr_token}"},
+    )
+    assert response.status_code == 403
