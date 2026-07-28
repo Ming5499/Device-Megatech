@@ -5,6 +5,7 @@ import Organization from './pages/Organization';
 import Employees from './pages/Employees';
 import Calendar from './pages/Calendar';
 import AttendanceDaily from './pages/AttendanceDaily';
+import Leave from './pages/Leave';
 import Devices from './pages/Devices';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
           { path: '/employees', element: <Employees /> },
           { path: '/calendar', element: <Calendar /> },
           { path: '/attendance', element: <AttendanceDaily /> },
+          { path: '/leave', element: <Leave /> },
           { path: '/devices', element: <Devices /> },
           { path: '/reports', element: <Reports /> },
           { path: '/settings', element: <Settings /> },

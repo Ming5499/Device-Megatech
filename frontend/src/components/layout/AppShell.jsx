@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, CalendarDays, ClipboardList, Users, Building2, Cpu, FileSpreadsheet, Settings as SettingsIcon, LogOut, Menu } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, ClipboardList, CalendarClock, Users, Building2, Cpu, FileSpreadsheet, Settings as SettingsIcon, LogOut, Menu } from 'lucide-react';
 import SidebarNav from '../navigation/SidebarNav';
 import { useAuthStore } from '../../store/authStore';
 import { logout as logoutApi } from '../../api/auth';
@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { id: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
   { id: '/calendar', label: 'Lịch chấm công', icon: CalendarDays },
   { id: '/attendance', label: 'Chấm công', icon: ClipboardList },
+  { id: '/leave', label: 'Nghỉ phép', icon: CalendarClock },
   { id: '/employees', label: 'Nhân viên', icon: Users },
   { id: '/organization', label: 'Ca, PB & Cơ sở', icon: Building2 },
   { id: '/devices', label: 'Thiết bị', icon: Cpu },
