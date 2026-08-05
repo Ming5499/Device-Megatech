@@ -15,6 +15,7 @@ from app.api.devices import router as devices_router
 from app.api.employees import router as employees_router
 from app.api.errors import AppError
 from app.api.holidays import router as holidays_router
+from app.api.integration import router as integration_router
 from app.api.kiosk import router as kiosk_router
 from app.api.leave_allocations import router as leave_allocations_router
 from app.api.leave_requests import router as leave_requests_router
@@ -57,6 +58,7 @@ app.include_router(attendance_router)
 app.include_router(reports_router)
 app.include_router(kiosk_router)
 app.include_router(settings_router)
+app.include_router(integration_router)
 
 os.makedirs(os.path.join(upload_service.UPLOADS_ROOT, "photos"), exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=upload_service.UPLOADS_ROOT), name="uploads")

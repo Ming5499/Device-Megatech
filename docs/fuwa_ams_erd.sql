@@ -25,13 +25,15 @@
 --   15.  holidays             (added 2026-07-28, xem docs/decisions.md)
 --   16.  kiosk_tokens
 --   17.  visitor_logs         (added 2026-07-18, xem docs/decisions.md gap #2)
---   18.  refresh_tokens
---   19.  audit_logs
---   20.  INDEXES
---   21.  TRIGGERS             (auto-update updated_at)
---   22.  SECURITY             (revoke quyền nguy hiểm trên audit_logs)
---   23.  SEED DATA
---   24.  VALIDATION QUERIES
+--   18.  integration_events   (added 2026-08-05, xem docs/decisions.md)
+--   19.  integration_clients  (added 2026-08-05, xem docs/decisions.md)
+--   20.  refresh_tokens
+--   21.  audit_logs
+--   22.  INDEXES
+--   23.  TRIGGERS             (auto-update updated_at + integration_events outbox)
+--   24.  SECURITY             (revoke quyền nguy hiểm trên audit_logs)
+--   25.  SEED DATA
+--   26.  VALIDATION QUERIES
 --
 -- =============================================================================
 
@@ -555,7 +557,62 @@ COMMENT ON COLUMN visitor_logs.id_number      IS 'CCCD/CMND khách, nhập tay b
 
 
 -- =============================================================================
--- 18. REFRESH_TOKENS
+-- 18. INTEGRATION_EVENTS  (added 2026-08-05, xem docs/decisions.md)
+--  Change-feed outbox cho Fuwa Integration Hub (đối tác ngoài đọc dữ liệu qua
+--  GET /api/integration/events, cursor-paginated bằng BIGSERIAL id). Ghi bởi
+--  trigger fn_emit_integration_event() gắn trên 5 bảng nghiệp vụ (mục 23.
+--  TRIGGERS) -- application code không bao giờ INSERT trực tiếp vào bảng này.
+-- =============================================================================
+
+CREATE TABLE integration_events (
+    id           BIGSERIAL    PRIMARY KEY,
+    entity_type  VARCHAR(30)  NOT NULL,
+    entity_id    UUID         NOT NULL,
+    action       VARCHAR(10)  NOT NULL,
+    payload      JSONB        NOT NULL,
+    occurred_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_integration_events_entity_type CHECK (
+        entity_type IN ('attendance_record','employee','department','office','shift')
+    ),
+    CONSTRAINT chk_integration_events_action CHECK (action IN ('insert','update'))
+);
+
+CREATE INDEX idx_integration_events_occurred_at ON integration_events (occurred_at);
+
+COMMENT ON TABLE  integration_events             IS 'Outbox change-feed cho Fuwa Integration Hub. id (BIGSERIAL) là cursor cho GET /api/integration/events?after_id=. Chỉ INSERT (từ trigger) -- không bao giờ UPDATE/DELETE dòng đã ghi.';
+COMMENT ON COLUMN integration_events.payload     IS 'to_jsonb(NEW) của bảng nguồn tại thời điểm insert/update, trừ password_hash khi entity_type=employee -- xem fn_emit_integration_event() (mục 23) và docs/decisions.md 2026-08-05 [backend, security].';
+COMMENT ON COLUMN integration_events.occurred_at IS 'Thời điểm trigger ghi event -- cùng transaction với business write nên trùng thời điểm row nguồn được tạo/sửa.';
+
+
+-- =============================================================================
+-- 19. INTEGRATION_CLIENTS  (added 2026-08-05, xem docs/decisions.md)
+--  Tài khoản OAuth2 client-credentials cho hệ thống ngoài (Fuwa Integration Hub)
+--  gọi GET /api/integration/events. Tách biệt hoàn toàn khỏi employees/JWT
+--  đăng nhập người dùng.
+-- =============================================================================
+
+CREATE TABLE integration_clients (
+    id                  UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    client_id           VARCHAR(100) NOT NULL,
+    client_secret_hash  VARCHAR(255) NOT NULL,
+    name                VARCHAR(255) NOT NULL,
+    scopes              TEXT[]       NOT NULL DEFAULT '{hr:read}',
+    is_active           BOOLEAN      NOT NULL DEFAULT true,
+    last_used_at        TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_integration_clients_client_id UNIQUE (client_id)
+);
+
+COMMENT ON TABLE  integration_clients                    IS 'Client OAuth2 client-credentials cho Integration Hub. Tạo qua app/scripts/create_integration_client.py (CLI, in ra client_secret thô đúng 1 lần).';
+COMMENT ON COLUMN integration_clients.client_secret_hash IS 'bcrypt hash, cùng CryptContext với employees.password_hash. Không lưu plain text.';
+COMMENT ON COLUMN integration_clients.scopes             IS 'Mảng scope OAuth2, hiện chỉ dùng hr:read. get_current_integration_client() trả 403 nếu token thiếu scope hr:read.';
+COMMENT ON COLUMN integration_clients.is_active          IS 'false = client bị thu hồi. issue_token() chặn cấp token mới cho client inactive; get_current_integration_client() cũng re-check is_active mỗi request để token đã cấp mất hiệu lực ngay, không cần đợi hết hạn (tối đa integration_token_expire_seconds).';
+
+
+-- =============================================================================
+-- 20. REFRESH_TOKENS
 --  JWT Refresh Token store. Lưu để có thể revoke on logout.
 -- =============================================================================
 
@@ -581,7 +638,7 @@ COMMENT ON COLUMN refresh_tokens.expires_at  IS 'Hết hạn sau 7 ngày. Cron j
 
 
 -- =============================================================================
--- 19. AUDIT_LOGS
+-- 21. AUDIT_LOGS
 --  Lịch sử thay đổi thủ công attendance_records. Immutable.
 --  App user KHÔNG có UPDATE/DELETE privilege trên bảng này.
 -- =============================================================================
@@ -615,7 +672,7 @@ COMMENT ON COLUMN audit_logs.new_values IS 'Snapshot sau thay đổi. NULL nếu
 
 
 -- =============================================================================
--- 20. INDEXES
+-- 22. INDEXES
 -- =============================================================================
 
 -- ── attendance_records ────────────────────────────────────────────────────────
@@ -697,7 +754,7 @@ CREATE INDEX idx_visitorlog_device_time
     ON visitor_logs (device_id, created_at DESC);
 
 -- =============================================================================
--- 21. TRIGGERS — auto-update updated_at
+-- 23. TRIGGERS — auto-update updated_at + integration_events outbox
 -- =============================================================================
 
 CREATE TRIGGER trg_companies_updated_at
@@ -728,9 +785,50 @@ CREATE TRIGGER trg_attendance_updated_at
     BEFORE UPDATE ON attendance_records
     FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
 
+-- ── integration_events outbox (added 2026-08-05, xem docs/decisions.md) ────────
+-- Generic trigger: TG_ARGV[0] mang entity_type tương ứng bảng đang gắn. Chạy
+-- CÙNG transaction với business write -- cố tình tối giản (to_jsonb + INSERT,
+-- không branching) để giảm rủi ro lỗi trigger rollback ngược dữ liệu chấm công
+-- thật. Xem docs/superpowers/specs/2026-08-05-integration-hub-attendance-api-design.md
+-- mục 2.3 để biết đầy đủ tradeoff.
+--
+-- password_hash bị loại khỏi payload NGAY TẠI NGUỒN (trigger), không phải ở
+-- API layer -- để không thể bị rò rỉ qua bất kỳ consumer nào đọc trực tiếp
+-- integration_events sau này, không riêng gì endpoint hiện tại. Xem
+-- docs/decisions.md 2026-08-05 [backend, security].
+
+CREATE OR REPLACE FUNCTION fn_emit_integration_event()
+RETURNS TRIGGER AS $$
+BEGIN
+    INSERT INTO integration_events (entity_type, entity_id, action, payload)
+    VALUES (TG_ARGV[0], NEW.id, lower(TG_OP), to_jsonb(NEW) - 'password_hash');
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_emit_integration_event_employees
+    AFTER INSERT OR UPDATE ON employees
+    FOR EACH ROW EXECUTE FUNCTION fn_emit_integration_event('employee');
+
+CREATE TRIGGER trg_emit_integration_event_departments
+    AFTER INSERT OR UPDATE ON departments
+    FOR EACH ROW EXECUTE FUNCTION fn_emit_integration_event('department');
+
+CREATE TRIGGER trg_emit_integration_event_offices
+    AFTER INSERT OR UPDATE ON offices
+    FOR EACH ROW EXECUTE FUNCTION fn_emit_integration_event('office');
+
+CREATE TRIGGER trg_emit_integration_event_shifts
+    AFTER INSERT OR UPDATE ON shifts
+    FOR EACH ROW EXECUTE FUNCTION fn_emit_integration_event('shift');
+
+CREATE TRIGGER trg_emit_integration_event_attendance_records
+    AFTER INSERT OR UPDATE ON attendance_records
+    FOR EACH ROW EXECUTE FUNCTION fn_emit_integration_event('attendance_record');
+
 
 -- =============================================================================
--- 22. SECURITY — Revoke quyền nguy hiểm trên audit_logs
+-- 24. SECURITY — Revoke quyền nguy hiểm trên audit_logs
 -- =============================================================================
 
 -- Thay 'fuwa_app' bằng username thực tế của application user
@@ -738,7 +836,7 @@ CREATE TRIGGER trg_attendance_updated_at
 
 
 -- =============================================================================
--- 23. SEED DATA — Dữ liệu ban đầu cho installation mới
+-- 25. SEED DATA — Dữ liệu ban đầu cho installation mới
 -- =============================================================================
 
 -- ─── BƯỚC 1: Company ─────────────────────────────────────────────────────────
@@ -810,7 +908,7 @@ INSERT INTO employees (
 
 
 -- =============================================================================
--- 24. VALIDATION QUERIES — Chạy sau khi tạo schema để kiểm tra
+-- 26. VALIDATION QUERIES — Chạy sau khi tạo schema để kiểm tra
 -- =============================================================================
 
 -- Kiểm tra tất cả bảng đã được tạo:
@@ -834,9 +932,9 @@ INSERT INTO employees (
 -- =============================================================================
 -- END OF SCHEMA
 -- =============================================================================
--- Tables      : 18 (added visitor_logs 2026-07-18, added checkin_locations 2026-07-27, added leave_types/leave_allocations/leave_requests/holidays 2026-07-28, xem docs/decisions.md)
--- Indexes     : 17 (gồm 3 PARTIAL indexes)
--- Triggers    : 7 (auto updated_at)
+-- Tables      : 20 (added visitor_logs 2026-07-18, added checkin_locations 2026-07-27, added leave_types/leave_allocations/leave_requests/holidays 2026-07-28, added integration_events/integration_clients 2026-08-05, xem docs/decisions.md)
+-- Indexes     : 18 (gồm 3 PARTIAL indexes)
+-- Triggers    : 12 (7 auto updated_at + 5 integration_events outbox, added 2026-08-05)
 -- Constraints : 30+ (PK, FK, UNIQUE, CHECK)
 -- Seed data   : companies, offices, shifts (4), departments (5), admin employee
 -- =============================================================================

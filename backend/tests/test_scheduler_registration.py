@@ -2,7 +2,7 @@ import redis
 from rq_scheduler import Scheduler
 
 from app.core.config import settings
-from app.jobs.scheduler_registration import FINALIZE_CRON_UTC, register
+from app.jobs.scheduler_registration import FINALIZE_CRON_UTC, PURGE_CRON_UTC, register
 
 
 def _clean_scheduler() -> Scheduler:
@@ -19,10 +19,15 @@ def test_register_schedules_exactly_one_finalize_job():
     register(scheduler)
 
     jobs = list(scheduler.get_jobs())
-    assert len(jobs) == 1
-    assert jobs[0].func_name == "app.jobs.finalize_daily_attendance.finalize_daily_attendance"
+    assert len(jobs) == 2
+    func_names = {job.func_name for job in jobs}
+    assert func_names == {
+        "app.jobs.finalize_daily_attendance.finalize_daily_attendance",
+        "app.jobs.purge_integration_events.purge_integration_events",
+    }
 
-    scheduler.cancel(jobs[0])
+    for job in jobs:
+        scheduler.cancel(job)
 
 
 def test_register_is_idempotent_on_repeated_calls():
@@ -32,9 +37,10 @@ def test_register_is_idempotent_on_repeated_calls():
     register(scheduler)
 
     jobs = list(scheduler.get_jobs())
-    assert len(jobs) == 1
+    assert len(jobs) == 2
 
-    scheduler.cancel(jobs[0])
+    for job in jobs:
+        scheduler.cancel(job)
 
 
 def test_register_stores_the_exact_cron_string_and_utc_intent():
@@ -55,8 +61,15 @@ def test_register_stores_the_exact_cron_string_and_utc_intent():
 
     register(scheduler)
 
-    jobs = list(scheduler.get_jobs())
-    assert jobs[0].meta["cron_string"] == FINALIZE_CRON_UTC
-    assert jobs[0].meta["use_local_timezone"] is False
+    jobs = {job.func_name: job for job in scheduler.get_jobs()}
 
-    scheduler.cancel(jobs[0])
+    finalize_job = jobs["app.jobs.finalize_daily_attendance.finalize_daily_attendance"]
+    assert finalize_job.meta["cron_string"] == FINALIZE_CRON_UTC
+    assert finalize_job.meta["use_local_timezone"] is False
+
+    purge_job = jobs["app.jobs.purge_integration_events.purge_integration_events"]
+    assert purge_job.meta["cron_string"] == PURGE_CRON_UTC
+    assert purge_job.meta["use_local_timezone"] is False
+
+    for job in jobs.values():
+        scheduler.cancel(job)
