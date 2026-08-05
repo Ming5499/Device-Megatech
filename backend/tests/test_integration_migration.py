@@ -117,6 +117,8 @@ async def test_insert_employee_emits_event(db_session):
     assert event is not None
     assert event["action"] == "insert"
     assert event["payload"]["full_name"] == "Test Employee"
+    # Security: password_hash must never leave the employees table via outbox
+    assert "password_hash" not in event["payload"]
 
 
 @pytest.mark.asyncio
@@ -141,6 +143,8 @@ async def test_update_employee_emits_update_event_with_new_payload(db_session):
     event = await _latest_event(db_session, "employee", emp_id)
     assert event["action"] == "update"
     assert event["payload"]["full_name"] == "Renamed Employee"
+    # Security: password_hash must never leave the employees table via outbox
+    assert "password_hash" not in event["payload"]
 
 
 @pytest.mark.asyncio

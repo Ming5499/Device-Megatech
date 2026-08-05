@@ -58,12 +58,13 @@ def upgrade() -> None:
     # SAME transaction as the business write, so a bug here would roll back real attendance
     # data too. See docs/superpowers/specs/2026-08-05-integration-hub-attendance-api-design.md
     # section 2.3 for the full tradeoff reasoning.
+    # Password hash must never leave employees via the outbox (security: prevents hash leakage to external clients).
     op.execute("""
         CREATE OR REPLACE FUNCTION fn_emit_integration_event()
         RETURNS TRIGGER AS $$
         BEGIN
             INSERT INTO integration_events (entity_type, entity_id, action, payload)
-            VALUES (TG_ARGV[0], NEW.id, lower(TG_OP), to_jsonb(NEW));
+            VALUES (TG_ARGV[0], NEW.id, lower(TG_OP), to_jsonb(NEW) - 'password_hash');
             RETURN NEW;
         END;
         $$ LANGUAGE plpgsql;
@@ -82,7 +83,7 @@ def upgrade() -> None:
     for table_name, entity_type in _TRIGGER_TABLES:
         op.execute(f"""
             INSERT INTO integration_events (entity_type, entity_id, action, payload)
-            SELECT '{entity_type}', id, 'insert', to_jsonb({table_name}) FROM {table_name}
+            SELECT '{entity_type}', id, 'insert', to_jsonb({table_name}) - 'password_hash' FROM {table_name}
         """)
 
 
