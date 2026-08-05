@@ -12,7 +12,10 @@ from app.models.integration_event import IntegrationEvent
 _DUMMY_CLIENT_SECRET_HASH = hash_password("timing-attack-mitigation-dummy-secret")
 
 
-async def issue_token(db: AsyncSession, client_id: str, client_secret: str) -> tuple[str, int, str]:
+async def issue_token(db: AsyncSession, client_id: str, client_secret: str, grant_type: str) -> tuple[str, int, str]:
+    if grant_type != "client_credentials":
+        raise AppError(400, "UNSUPPORTED_GRANT_TYPE", "grant_type phải là client_credentials")
+
     result = await db.execute(
         select(IntegrationClient).where(
             IntegrationClient.client_id == client_id, IntegrationClient.is_active == True  # noqa: E712

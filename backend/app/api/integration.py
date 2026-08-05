@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/integration", tags=["integration"])
 @router.post("/oauth/token")
 async def issue_token(payload: IntegrationTokenRequest, db: AsyncSession = Depends(get_db)):
     access_token, expires_in, scope = await integration_service.issue_token(
-        db, payload.client_id, payload.client_secret
+        db, payload.client_id, payload.client_secret, payload.grant_type
     )
     return success_response(
         {"access_token": access_token, "token_type": "bearer", "expires_in": expires_in, "scope": scope}

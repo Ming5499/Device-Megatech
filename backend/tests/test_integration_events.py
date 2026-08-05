@@ -54,6 +54,12 @@ async def test_integration_token_against_employee_route_returns_401_not_500(clie
 @pytest.mark.asyncio
 async def test_events_returns_new_department_insert_event(client, db_session):
     token = await _get_integration_token(client, db_session)
+    # Baseline captured immediately before this test's own insert instead of a hardcoded
+    # after_id=0: real-commit fixtures elsewhere in the suite (e.g. test_e2e_smoke.py) leave
+    # permanent outbox residue in integration_events across runs, so after_id=0 + a fixed
+    # limit could silently stop covering this test's own row once the table grows enough.
+    baseline_result = await db_session.execute(text("SELECT COALESCE(max(id), 0) FROM integration_events"))
+    baseline_id = baseline_result.scalar()
     dept_id = str(uuid.uuid4())
     await db_session.execute(
         text("INSERT INTO departments (id, name) VALUES (:id, 'Events Test Dept')"), {"id": dept_id}
@@ -61,7 +67,7 @@ async def test_events_returns_new_department_insert_event(client, db_session):
     await db_session.commit()
 
     response = await client.get(
-        "/api/integration/events", params={"after_id": 0, "limit": 2000},
+        "/api/integration/events", params={"after_id": baseline_id, "limit": 2000},
         headers={"Authorization": f"Bearer {token}"},
     )
 
@@ -121,3 +127,33 @@ async def test_events_negative_after_id_returns_422(client, db_session):
         "/api/integration/events", params={"after_id": -1}, headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_events_with_revoked_client_returns_401(client, db_session):
+    # issue_token() only checks is_active when MINTING a new token -- a token issued while
+    # the client was active stays a valid JWT (signature/exp still fine) even after the
+    # client row is revoked. get_current_integration_client must re-check is_active per
+    # request so revocation takes effect immediately instead of waiting out the token's TTL.
+    token = await _get_integration_token(client, db_session)
+
+    await db_session.execute(
+        text("UPDATE integration_clients SET is_active = false WHERE client_id = 'fuwa-integration-hub'")
+    )
+    await db_session.commit()
+
+    response = await client.get("/api/integration/events", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_events_with_missing_scope_returns_403(client, db_session):
+    await _insert_integration_client(db_session, client_id="scopeless-client", scopes=[])
+    token_response = await client.post(
+        "/api/integration/oauth/token",
+        json={"client_id": "scopeless-client", "client_secret": "Secret@123", "grant_type": "client_credentials"},
+    )
+    token = token_response.json()["data"]["access_token"]
+
+    response = await client.get("/api/integration/events", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 403

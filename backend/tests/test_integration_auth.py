@@ -77,3 +77,16 @@ async def test_issue_token_inactive_client_returns_401(client, db_session):
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "INVALID_CLIENT"
+
+
+@pytest.mark.asyncio
+async def test_issue_token_unsupported_grant_type_returns_400(client, db_session):
+    await _insert_integration_client(db_session)
+
+    response = await client.post(
+        "/api/integration/oauth/token",
+        json={"client_id": "fuwa-integration-hub", "client_secret": "Secret@123", "grant_type": "password"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "UNSUPPORTED_GRANT_TYPE"

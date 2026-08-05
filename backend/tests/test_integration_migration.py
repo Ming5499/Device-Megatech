@@ -148,6 +148,41 @@ async def test_update_employee_emits_update_event_with_new_payload(db_session):
 
 
 @pytest.mark.asyncio
+async def test_insert_employee_emits_event_with_exact_denylist_payload_keys(db_session):
+    # The trigger strips password_hash via a DENYLIST ("- 'password_hash'"), not an
+    # allowlist. That means any future column added to employees is exported to the
+    # Hub automatically and silently unless something forces a conscious decision.
+    # This test pins the exact key set (employees columns minus password_hash, per
+    # app/models/employee.py) so adding a column fails this test until someone
+    # deliberately updates it -- a regression guard, not a change to the trigger itself.
+    emp_id = await _insert_employee(db_session)
+    event = await _latest_event(db_session, "employee", emp_id)
+    assert set(event["payload"].keys()) == {
+        "id",
+        "department_id",
+        "office_id",
+        "shift_id",
+        "full_name",
+        "email",
+        "role",
+        "job_title",
+        "employee_code",
+        "device_user_id",
+        "phone",
+        "allow_remote",
+        "photo_url",
+        "is_active",
+        "last_login_at",
+        "created_at",
+        "updated_at",
+        "attention_note",
+        "attention_note_acknowledged_at",
+        "fingerprint_enrolled_at",
+        "face_enrolled_at",
+    }
+
+
+@pytest.mark.asyncio
 async def test_every_department_row_has_at_least_one_insert_event(db_session):
     # Proves the backfill guarantee generically: this holds for freshly-inserted rows
     # (covered by the trigger) AND for rows that existed before this migration ran
