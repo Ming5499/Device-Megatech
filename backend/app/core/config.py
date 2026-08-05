@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     secret_key: str
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
+    integration_token_expire_seconds: int = 3600
     app_env: str = "development"
     debug: bool = False
     frontend_origin: str = "http://localhost:5173"

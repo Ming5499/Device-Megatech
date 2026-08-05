@@ -16,10 +16,13 @@ from app.models.leave_type import LeaveType
 from app.models.leave_allocation import LeaveAllocation
 from app.models.leave_request import LeaveRequest
 from app.models.holiday import Holiday
+from app.models.integration_event import IntegrationEvent
+from app.models.integration_client import IntegrationClient
 
 __all__ = [
     "Company", "Office", "Shift", "Department", "Employee", "RefreshToken",
     "Device", "DeviceEvent", "DeviceCommand", "AttendanceRecord", "AuditLog",
     "KioskToken", "VisitorLog", "CheckinLocation",
     "LeaveType", "LeaveAllocation", "LeaveRequest", "Holiday",
+    "IntegrationEvent", "IntegrationClient",
 ]
