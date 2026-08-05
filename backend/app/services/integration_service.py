@@ -7,6 +7,7 @@ from app.api.errors import AppError
 from app.core.config import settings
 from app.core.security import create_integration_token, hash_password, verify_password
 from app.models.integration_client import IntegrationClient
+from app.models.integration_event import IntegrationEvent
 
 _DUMMY_CLIENT_SECRET_HASH = hash_password("timing-attack-mitigation-dummy-secret")
 
@@ -38,3 +39,15 @@ async def issue_token(db: AsyncSession, client_id: str, client_secret: str) -> t
     await db.commit()
 
     return access_token, settings.integration_token_expire_seconds, scope
+
+
+async def list_events(db: AsyncSession, after_id: int, limit: int) -> tuple[list[IntegrationEvent], bool]:
+    result = await db.execute(
+        select(IntegrationEvent)
+        .where(IntegrationEvent.id > after_id)
+        .order_by(IntegrationEvent.id.asc())
+        .limit(limit + 1)
+    )
+    rows = list(result.scalars().all())
+    has_more = len(rows) > limit
+    return rows[:limit], has_more
